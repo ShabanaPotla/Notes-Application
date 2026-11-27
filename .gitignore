@@ -1,0 +1,55 @@
+
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local MCP configuration
+.mcp.json
+
+# Claude local configuration
+.claude/settings.local.json
+
+# Logs
+.claude/logs/
+*.log
+
+# IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Eclipse
+.classpath
+.project
+.settings/
+.factorypath
+
+# VS Code
+.vscode/
+
+# NetBeans
+/nbproject/private/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Other
+.kotlin/
+
+# Local H2 database files (personal notes, never commit)
+/data/
+*.mv.db
+*.trace.db
