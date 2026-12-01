@@ -2,7 +2,22 @@
   "run_id": "20261201-133702",
   "current_stage": "8-verification-and-release",
   "previous_stage": "7-code-review",
-  "stage_status": "partially_passed_awaiting_gate3",
+  "stage_status": "pr_opened_awaiting_review_partially_passed_limitations_listed",
+  "github": {
+    "account": "ShabanaPotla",
+    "repository": "https://github.com/ShabanaPotla/Notes-Application.git",
+    "source_branch": "rerun",
+    "target_branch": "main",
+    "commit": "18b82e9",
+    "files_in_commit": 67,
+    "excluded": "docs/codemie/analytics/*.json (left untracked)",
+    "push_authorized": true,
+    "pr_authorized": true,
+    "pr_url": "https://github.com/ShabanaPotla/Notes-Application/pull/1",
+    "pr_number": 1,
+    "merged": false,
+    "merge_note": "Merge needs separate user approval; not requested."
+  },
   "artifacts": {
     "source_index": "docs/runs/20261201-133702/01-source-index.md",
     "requirements": "docs/runs/20261201-133702/01-requirements.md",
@@ -31,7 +46,10 @@
       "TASK-007_to_TASK-011": "dropped",
       "root_documents": "replace root requirements.md, architecture.md, design-review.md, impl-plan.md with this run's versions"
     },
-    "gate3": "pending"
+    "gate3": "approved",
+    "gate3_approved_by": "user, typed directly in the main session",
+    "gate3_approval_text": "approved, exclude analytics json, include previous run, go ahead and push in new branch name rerun",
+    "gate3_approval_date": "2026-12-01"
   },
   "iterations": {
     "design_review": 1,
@@ -47,5 +65,5 @@
     "Gate 2 approved by user (see approvals). Root requirements/architecture/design-review/impl-plan replaced with this run's versions; old content identical to docs/runs/20261124-191246 (01/03/04/05) and backed up at docs/runs/20261201-133702/previous-root-docs/.",
     "Code review iteration 1: approved, no required fixes. mvn clean test: exit 0, 190 tests, 0 failures/errors/skipped. Evidence gaps (REQ-011/019/024, UI parts, REQ-020 timing) reported as gaps."
   ],
-  "next_action": "Gate 3: present 09-pr-package.md; await explicit user authorization. No push/PR/commit until then."
+  "next_action": "PR #1 is open (https://github.com/ShabanaPotla/Notes-Application/pull/1). Await human review. Do not merge without separate user approval."
 }

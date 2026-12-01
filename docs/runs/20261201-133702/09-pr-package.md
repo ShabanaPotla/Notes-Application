@@ -2,14 +2,15 @@
 run_id: "20261201-133702"
 stage: pr-package
 agent: verifier-release
-status: prepared_not_published
-gate3: pending
+status: published
+gate3: approved
+pr_url: "https://github.com/ShabanaPotla/Notes-Application/pull/1"
 created: "2026-12-01"
 ---
 
 # PR Package: Notes Application, SDLC run 20261201-133702
 
-Nothing has been committed, pushed or opened. This package is a proposal. Gate 3 authorization has NOT been given.
+**Delivered 2026-12-01 after Gate 3 approval by the user.** Pull request: https://github.com/ShabanaPotla/Notes-Application/pull/1 (`rerun` into `main`, commit `18b82e9`, 67 files, additions only). Not merged; merging needs separate approval. The user excluded `docs/codemie/analytics/*.json`, included the previous run, and chose branch name `rerun`. `docs/templates/` was also included. The package text below is the pre-delivery proposal, kept as written; the delivery record is in the Gate 3 section.
 
 ## Summary
 
@@ -110,7 +111,22 @@ Generated with the AI-Powered SDLC Automation Framework.
 
 Note for the committer: end the actual PR body with "🤖 Generated with [Claude Code](https://claude.com/claude-code)" and the commit message with "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>", per the session attribution instructions.
 
-## Gate 3: GitHub Delivery Approval (PENDING, not authorized)
+## Gate 3 delivery record (approved by the user, completed)
+
+| Item | Value |
+|---|---|
+| Approval | User, typed in the main session: "approved, exclude analytics json, include previous run, go ahead and push in new branch name rerun" |
+| GitHub account | ShabanaPotla (`gh` active account and git identity both match) |
+| Repository | ShabanaPotla/Notes-Application |
+| Branch | `rerun` into `main` |
+| Commit | `18b82e9`, 67 files, additions only; no `src/`, `pom.xml`, `.env` or `.mcp.json` |
+| Secret scan | Passed the `check-secrets.ps1` pre-commit hook |
+| PR | https://github.com/ShabanaPotla/Notes-Application/pull/1 (open, not merged) |
+| CHANGELOG.md | Unchanged |
+
+The sections below are the original proposal, written before delivery.
+
+## Gate 3: GitHub Delivery Approval (original proposal)
 
 | Item | Value |
 |---|---|
@@ -149,4 +165,4 @@ Decisions needed from the user at Gate 3:
 4. Decide whether to add the optional CHANGELOG text.
 5. Confirm the `gh` or git credentials to use are the personal ShabanaPotla account.
 
-Nothing was pushed, committed, branched or opened by this stage.
+At the time of writing this proposal nothing had been pushed, committed, branched or opened. See the delivery record above.
