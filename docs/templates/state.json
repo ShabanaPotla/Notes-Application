@@ -1,0 +1,65 @@
+
+{
+  "run_id": "",
+  "project": "",
+  "current_stage": "requirements-ingest",
+  "overall_status": "in_progress",
+  "stages": {
+    "requirements_ingest": {
+      "status": "pending",
+      "artifact": "01-source-index.md"
+    },
+    "requirements_analysis": {
+      "status": "pending",
+      "artifact": "01-requirements.md",
+      "approval_required": true,
+      "approved_by_user": false
+    },
+    "architecture": {
+      "status": "pending",
+      "artifact": "03-architecture.md"
+    },
+    "design_review": {
+      "status": "pending",
+      "artifact": "04-design-review.md",
+      "iterations": 0
+    },
+    "implementation_planning": {
+      "status": "pending",
+      "artifact": "05-plan.md",
+      "approval_required": true,
+      "approved_by_user": false
+    },
+    "implementation": {
+      "status": "pending",
+      "artifact": "06-implementation.md"
+    },
+    "code_review": {
+      "status": "pending",
+      "artifact": "07-code-review.md",
+      "iterations": 0
+    },
+    "verification_release": {
+      "status": "pending",
+      "verification_artifact": "08-verification.md",
+      "pr_artifact": "09-pr-package.md"
+    }
+  },
+  "gates": {
+    "gate_1_requirements_approved": false,
+    "gate_2_design_and_plan_approved": false,
+    "gate_3_github_write_authorized": false
+  },
+  "github": {
+    "account": null,
+    "repository": null,
+    "source_branch": null,
+    "target_branch": null,
+    "push_authorized": false,
+    "pr_authorized": false
+  },
+  "failures": [],
+  "decisions": [],
+  "stale_artifacts": [],
+  "next_action": "Retrieve requirements from the approved source."
+}
