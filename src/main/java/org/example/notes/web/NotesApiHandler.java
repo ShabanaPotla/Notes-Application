@@ -5,8 +5,6 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.example.notes.model.CreateResult;
@@ -77,10 +75,8 @@ public class NotesApiHandler implements HttpHandler {
     }
 
     private void listWithOptionalSearch(HttpExchange exchange) throws IOException {
-        String rawQuery = exchange.getRequestURI().getRawQuery();
-        Map<String, String> query = parseQuery(rawQuery);
+        String q = extractOptionalSingleQueryParam(exchange.getRequestURI().getRawQuery(), "q");
 
-        String q = query.get("q");
         if (q == null || q.trim().isEmpty()) {
             SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
         } else {
@@ -89,18 +85,22 @@ public class NotesApiHandler implements HttpHandler {
     }
 
     /**
-     * Parses a raw query string into a map.
+     * Extracts a single optional query parameter value from a raw query string.
      *
      * <ul>
-     *   <li>Unknown keys are ignored by callers, but duplicates are rejected here.</li>
+     *   <li>Unknown keys are ignored.</li>
+     *   <li>Duplicates for the requested key are rejected.</li>
      *   <li>Malformed percent-encoding / UTF-8 decode issues are rejected.</li>
      * </ul>
+     *
+     * @return decoded value if present; otherwise {@code null}.
      */
-    private Map<String, String> parseQuery(String rawQuery) {
-        Map<String, String> params = new HashMap<>();
+    private static String extractOptionalSingleQueryParam(String rawQuery, String wantedKey) {
         if (rawQuery == null || rawQuery.isEmpty()) {
-            return params;
+            return null;
         }
+
+        String found = null;
 
         String[] parts = rawQuery.split("&", -1);
         for (String part : parts) {
@@ -129,13 +129,17 @@ public class NotesApiHandler implements HttpHandler {
                 throw invalidQuery();
             }
 
-            if (params.containsKey(key)) {
-                throw invalidQuery();
+            if (!wantedKey.equals(key)) {
+                continue; // ignore unknown keys
             }
-            params.put(key, value);
+
+            if (found != null) {
+                throw invalidQuery(); // duplicate q
+            }
+            found = value;
         }
 
-        return params;
+        return found;
     }
 
     private void create(HttpExchange exchange) throws IOException {
