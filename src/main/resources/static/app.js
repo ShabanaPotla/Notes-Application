@@ -31,7 +31,6 @@
   var idempotencyKey = newKey();
 
   var currentSearch = '';
-  var searchDebounceTimer = null;
 
   function newKey() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -108,17 +107,10 @@
 
   // ---- list and detail ----
 
-  function listPathForSearch(query) {
-    var q = (query || '').trim();
-    if (!q) {
-      return '/api/notes';
-    }
-    return '/api/notes?q=' + encodeURIComponent(q);
-  }
-
   function loadList() {
     currentSearch = searchInput ? searchInput.value : currentSearch;
-    var path = listPathForSearch(currentSearch);
+    var trimmed = (currentSearch || '').trim();
+    var path = trimmed ? ('/api/notes?q=' + encodeURIComponent(trimmed)) : '/api/notes';
 
     return api('GET', path).then(function (result) {
       if (result.status !== 200 || !Array.isArray(result.data)) {
@@ -316,16 +308,6 @@
     });
   }
 
-  function debounceLoadList() {
-    if (searchDebounceTimer !== null) {
-      window.clearTimeout(searchDebounceTimer);
-    }
-    searchDebounceTimer = window.setTimeout(function () {
-      searchDebounceTimer = null;
-      loadList();
-    }, 200);
-  }
-
   form.addEventListener('submit', onSubmit);
   cancelButton.addEventListener('click', function () {
     clearMessage();
@@ -346,9 +328,14 @@
   if (searchInput) {
     searchInput.addEventListener('input', function () {
       clearMessage();
-      debounceLoadList();
+      loadList();
+    });
+    searchInput.addEventListener('change', function () {
+      clearMessage();
+      loadList();
     });
   }
+
   if (searchClearButton) {
     searchClearButton.addEventListener('click', function () {
       clearMessage();
