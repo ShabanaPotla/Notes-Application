@@ -23,6 +23,10 @@ import org.example.notes.model.ServiceBusyException;
 public class JdbcNoteRepository implements NoteRepository {
 
     private static final String SELECT_NOTE = "SELECT id, title, description, created_at, updated_at FROM note";
+    private static final String SEARCH_NOTES_SQL =
+            SELECT_NOTE
+                    + " WHERE LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'"
+                    + " ORDER BY created_at DESC, id DESC";
     private static final String UNIQUE_VIOLATION = "23505";
     private static final int LOCK_TIMEOUT_ERROR_CODE = 50200;
     private static final String LOCK_TIMEOUT_SQL_STATE = "HYT00";
@@ -130,14 +134,10 @@ public class JdbcNoteRepository implements NoteRepository {
 
     @Override
     public List<Note> search(String query) {
-        String escapedLowerQuery = escapeLikeLiteral(query.toLowerCase());
-        String pattern = "%" + escapedLowerQuery + "%";
-        String sql =
-                SELECT_NOTE
-                        + " WHERE LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'"
-                        + " ORDER BY created_at DESC, id DESC";
+        String escaped = escapeForLike(query.toLowerCase());
+        String pattern = "%" + escaped + "%";
         try (Connection connection = database.connection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(SEARCH_NOTES_SQL)) {
             statement.setString(1, pattern);
             statement.setString(2, pattern);
             try (ResultSet rows = statement.executeQuery()) {
@@ -263,7 +263,7 @@ public class JdbcNoteRepository implements NoteRepository {
      * Escapes LIKE metacharacters using backslash so the input is treated as a literal substring
      * when used with {@code LIKE ... ESCAPE '\'}.
      */
-    private static String escapeLikeLiteral(String value) {
+    private static String escapeForLike(String value) {
         StringBuilder out = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
