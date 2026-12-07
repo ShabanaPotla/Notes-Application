@@ -30,6 +30,17 @@ public class NoteService {
         return repository.findAll();
     }
 
+    public List<Note> search(String q) {
+        if (q == null) {
+            return list();
+        }
+        String trimmed = q.trim();
+        if (trimmed.isBlank()) {
+            return list();
+        }
+        return repository.search(trimmed);
+    }
+
     public Note get(long id) {
         return repository.findById(id).orElseThrow(() -> new NotFoundException(NOT_FOUND_MESSAGE));
     }
