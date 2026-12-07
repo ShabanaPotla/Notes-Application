@@ -34,4 +34,7 @@ public interface NoteRepository {
 
     /** @return false when the id does not exist */
     boolean delete(long id);
+
+    /** Search notes by literal substring match on title or description, case-insensitive, newest first. */
+    List<Note> search(String query);
 }
