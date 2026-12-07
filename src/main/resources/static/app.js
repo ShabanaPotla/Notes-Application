@@ -17,8 +17,9 @@
   var detailDescription = document.getElementById('detail-description');
   var detailTimes = document.getElementById('detail-times');
 
+  // ENH-003 search UI
   var searchInput = document.getElementById('search');
-  var searchClearButton = document.getElementById('clear-search');
+  var searchClearButton = document.getElementById('search-clear');
 
   var CONFLICT_MESSAGE = 'This note was already saved earlier with different content. ' +
     'Check the list, then submit again if you still want to save it.';
@@ -327,12 +328,23 @@
 
   if (searchInput) {
     currentSearch = searchInput.value || '';
+
     searchInput.addEventListener('input', function () {
       clearMessage();
       currentSearch = searchInput.value || '';
       loadList();
     });
+
+    // Some UIs only update on change; keeping both preserves behavior across browsers and input methods.
     searchInput.addEventListener('change', function () {
+      clearMessage();
+      currentSearch = searchInput.value || '';
+      loadList();
+    });
+
+    // Optional: allow older browsers / non-input events to still trigger updates.
+    searchInput.addEventListener('keyup', function () {
+      // keyup can be redundant with input; harmless.
       clearMessage();
       currentSearch = searchInput.value || '';
       loadList();
