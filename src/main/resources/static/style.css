@@ -137,6 +137,25 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* New search row (id-based) */
+#search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 0.75rem;
+}
+
+#search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+#search-clear {
+  flex: 0 0 auto;
+}
+
+/* Existing class-based search row (kept for backward compatibility) */
 .search-row {
   display: flex;
   gap: 0.5rem;
@@ -193,5 +212,13 @@ button:disabled {
 @media (max-width: 36rem) {
   .layout {
     padding: 0.5rem;
+  }
+
+  #search-row {
+    align-items: stretch;
+  }
+
+  #search-clear {
+    width: 100%;
   }
 }
