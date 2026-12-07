@@ -239,6 +239,148 @@ class NotesApiIntegrationTest {
         assertTrue(raw.contains("INVALID_QUERY"), raw);
     }
 
+    // ---- additional search coverage (q=) ----
+
+    @Test
+    void qTitleMatchReturnsOnlyMatchingNotes() throws IOException {
+        long alpha = createOk("alpha", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long match = createOk("Hello world", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long beta = createOk("beta", "nope").id();
+
+        TestApp.Response response = app.get("/api/notes?q=Hello");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + match), body);
+        assertFalse(body.contains("\"id\":" + alpha), body);
+        assertFalse(body.contains("\"id\":" + beta), body);
+    }
+
+    @Test
+    void qDescriptionMatchReturnsOnlyMatchingNotes() throws IOException {
+        long alpha = createOk("alpha", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long match = createOk("title", "some description contains needle").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long beta = createOk("beta", "nope").id();
+
+        TestApp.Response response = app.get("/api/notes?q=needle");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + match), body);
+        assertFalse(body.contains("\"id\":" + alpha), body);
+        assertFalse(body.contains("\"id\":" + beta), body);
+    }
+
+    @Test
+    void qIsCaseInsensitive() throws IOException {
+        long match = createOk("Hello WORLD", "nope").id();
+
+        TestApp.Response response = app.get("/api/notes?q=woRLd");
+
+        assertEquals(200, response.status(), response.body());
+        assertTrue(response.body().contains("\"id\":" + match), response.body());
+    }
+
+    @Test
+    void qNoMatchReturnsEmptyList() throws IOException {
+        createOk("alpha", "bravo");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("charlie", "delta");
+
+        TestApp.Response response = app.get("/api/notes?q=doesnotexist");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals("[]", response.body());
+    }
+
+    @Test
+    void qAbsentReturnsFullListUnchanged() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals(baseline, response.body());
+    }
+
+    @Test
+    void qBlankOrWhitespaceIsTreatedAsAbsentIncludingPercentEncodedSpaces() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response blank = app.get("/api/notes?q=");
+        assertEquals(200, blank.status(), blank.body());
+        assertEquals(baseline, blank.body());
+
+        TestApp.Response encodedSpaces = app.get("/api/notes?q=%20%20%20");
+        assertEquals(200, encodedSpaces.status(), encodedSpaces.body());
+        assertEquals(baseline, encodedSpaces.body());
+
+        TestApp.Response encodedWhitespace = app.get("/api/notes?q=%20%09%20");
+        assertEquals(200, encodedWhitespace.status(), encodedWhitespace.body());
+        assertEquals(baseline, encodedWhitespace.body());
+    }
+
+    @Test
+    void unknownQueryParamIsIgnoredAndReturnsFullList() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes?foo=1");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals(baseline, response.body());
+    }
+
+    @Test
+    void duplicateQReturns400InvalidQueryWithErrorEnvelope() throws IOException {
+        TestApp.Response response = app.get("/api/notes?q=a&q=b");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("\"error\":{"), response.body());
+        assertTrue(response.body().contains("\"code\":\"INVALID_QUERY\""), response.body());
+        assertTrue(response.body().contains("\"message\":\"Invalid query parameters.\""), response.body());
+    }
+
+    @Test
+    void filteredResultsAreNewestFirst() throws IOException {
+        long ignore = createOk("ignore", "ignore").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long olderMatch = createOk("match one", "xxx").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long newerMatch = createOk("match two", "yyy").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long latestNoMatch = createOk("unrelated", "zzz").id();
+
+        TestApp.Response response = app.get("/api/notes?q=match");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+
+        assertTrue(body.contains("\"id\":" + newerMatch), body);
+        assertTrue(body.contains("\"id\":" + olderMatch), body);
+        assertFalse(body.contains("\"id\":" + ignore), body);
+        assertFalse(body.contains("\"id\":" + latestNoMatch), body);
+
+        int a = body.indexOf("\"id\":" + newerMatch);
+        int b = body.indexOf("\"id\":" + olderMatch);
+        assertTrue(a >= 0 && b >= 0 && a < b, body);
+    }
+
     // ---- validation ----
 
     @Test
