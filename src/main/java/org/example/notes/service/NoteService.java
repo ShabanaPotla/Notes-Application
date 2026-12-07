@@ -37,7 +37,7 @@ public class NoteService {
     public List<Note> search(String query) {
         String trimmedQuery = query == null ? "" : query.trim();
         if (trimmedQuery.isBlank()) {
-            return repository.findAll();
+            return list();
         }
         return repository.search(trimmedQuery);
     }
