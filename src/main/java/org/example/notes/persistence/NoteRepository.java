@@ -14,7 +14,7 @@ public interface NoteRepository {
     /** All notes, newest first. */
     List<Note> findAll();
 
-    /** Notes whose title or description contains the query (case-insensitive), newest first. */
+    /** Search notes by literal substring match on title or description, case-insensitive, newest first. */
     List<Note> search(String query);
 
     Optional<Note> findById(long id);
