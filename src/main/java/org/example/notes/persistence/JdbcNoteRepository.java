@@ -130,7 +130,8 @@ public class JdbcNoteRepository implements NoteRepository {
 
     @Override
     public List<Note> search(String query) {
-        String pattern = buildLikePattern(query);
+        String escapedLowerQuery = escapeLikeLiteral(query.toLowerCase());
+        String pattern = "%" + escapedLowerQuery + "%";
         String sql =
                 SELECT_NOTE
                         + " WHERE LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'"
@@ -262,7 +263,7 @@ public class JdbcNoteRepository implements NoteRepository {
      * Escapes LIKE metacharacters using backslash so the input is treated as a literal substring
      * when used with {@code LIKE ... ESCAPE '\'}.
      */
-    private static String escapeLike(String value) {
+    private static String escapeLikeLiteral(String value) {
         StringBuilder out = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
@@ -272,10 +273,6 @@ public class JdbcNoteRepository implements NoteRepository {
             out.append(c);
         }
         return out.toString();
-    }
-
-    private static String buildLikePattern(String query) {
-        return "%" + escapeLike(query.toLowerCase()) + "%";
     }
 
     private record StoredKey(String payloadHash, Note note) {
