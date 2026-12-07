@@ -17,6 +17,9 @@
   var detailDescription = document.getElementById('detail-description');
   var detailTimes = document.getElementById('detail-times');
 
+  var searchInput = document.getElementById('search');
+  var searchClearButton = document.getElementById('search-clear');
+
   var CONFLICT_MESSAGE = 'This note was already saved earlier with different content. ' +
     'Check the list, then submit again if you still want to save it.';
   var GENERIC_ERROR = 'Something went wrong. Your input is kept; please try again.';
@@ -26,6 +29,9 @@
   var shownId = null;     // id of the note in the detail panel
   var inFlight = false;
   var idempotencyKey = newKey();
+
+  var currentSearch = '';
+  var searchDebounceTimer = null;
 
   function newKey() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -102,8 +108,19 @@
 
   // ---- list and detail ----
 
+  function listPathForSearch(query) {
+    var q = (query || '').trim();
+    if (!q) {
+      return '/api/notes';
+    }
+    return '/api/notes?q=' + encodeURIComponent(q);
+  }
+
   function loadList() {
-    return api('GET', '/api/notes').then(function (result) {
+    currentSearch = searchInput ? searchInput.value : currentSearch;
+    var path = listPathForSearch(currentSearch);
+
+    return api('GET', path).then(function (result) {
       if (result.status !== 200 || !Array.isArray(result.data)) {
         showMessage(GENERIC_ERROR, true);
         return;
@@ -299,6 +316,16 @@
     });
   }
 
+  function debounceLoadList() {
+    if (searchDebounceTimer !== null) {
+      window.clearTimeout(searchDebounceTimer);
+    }
+    searchDebounceTimer = window.setTimeout(function () {
+      searchDebounceTimer = null;
+      loadList();
+    }, 200);
+  }
+
   form.addEventListener('submit', onSubmit);
   cancelButton.addEventListener('click', function () {
     clearMessage();
@@ -315,6 +342,26 @@
     }
   });
   document.getElementById('detail-close').addEventListener('click', closeDetail);
+
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      clearMessage();
+      debounceLoadList();
+    });
+  }
+  if (searchClearButton) {
+    searchClearButton.addEventListener('click', function () {
+      clearMessage();
+      if (searchInput) {
+        searchInput.value = '';
+      }
+      currentSearch = '';
+      loadList();
+      if (searchInput) {
+        searchInput.focus();
+      }
+    });
+  }
 
   loadList();
 })();
