@@ -111,6 +111,79 @@ class NotesApiIntegrationTest {
         assertTrue(created.body().contains("\"description\":\"body\""));
     }
 
+    // ---- ENH-003 search (q=) ----
+
+    @Test
+    void listWithQFiltersCaseInsensitiveAcrossTitleAndDescription() throws IOException {
+        long none = createOk("alpha", "zzz").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long matchInTitle = createOk("Hello WORLD", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long matchInDescription = createOk("something", "multi word: woRLd appears here").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long latestNoMatch = createOk("unrelated", "nothing").id();
+
+        TestApp.Response response = app.get("/api/notes?q=world");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+
+        assertTrue(body.contains("\"id\":" + matchInDescription), body);
+        assertTrue(body.contains("\"id\":" + matchInTitle), body);
+        assertFalse(body.contains("\"id\":" + none), body);
+        assertFalse(body.contains("\"id\":" + latestNoMatch), body);
+
+        int a = body.indexOf("\"id\":" + matchInDescription);
+        int b = body.indexOf("\"id\":" + matchInTitle);
+        assertTrue(a >= 0 && a < b, body);
+    }
+
+    @Test
+    void qBlankBehavesLikeAbsent() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes?q=%20%20");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals(baseline, response.body());
+    }
+
+    @Test
+    void unknownQueryParamIsIgnored() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes?foo=1");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals(baseline, response.body());
+    }
+
+    @Test
+    void duplicateQReturns400InvalidQuery() throws IOException {
+        TestApp.Response response = app.get("/api/notes?q=a&q=b");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("\"code\":\"INVALID_QUERY\""), response.body());
+        assertTrue(response.body().contains("Invalid query parameters."), response.body());
+    }
+
+    @Test
+    void malformedEncodingReturns400InvalidQuery() throws IOException {
+        String raw = app.raw("GET /api/notes?q=%ZZ HTTP/1.1\r\nHost: localhost:" + app.port
+                + "\r\nConnection: close\r\n\r\n");
+
+        assertTrue(raw.startsWith("HTTP/1.1 400"), raw);
+        assertTrue(raw.contains("INVALID_QUERY"), raw);
+    }
+
     // ---- validation ----
 
     @Test
