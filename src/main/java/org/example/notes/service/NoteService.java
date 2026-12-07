@@ -30,15 +30,15 @@ public class NoteService {
         return repository.findAll();
     }
 
+    /**
+     * Treats {@code q} as already validated/trimmed by the web layer; still defensively handles null.
+     * Calls {@link NoteRepository#search(String)} when {@code q} is non-blank, else {@link NoteRepository#findAll()}.
+     */
     public List<Note> search(String q) {
         if (q == null) {
-            return list();
+            return repository.findAll();
         }
-        String trimmed = q.trim();
-        if (trimmed.isBlank()) {
-            return list();
-        }
-        return repository.search(trimmed);
+        return q.isBlank() ? repository.findAll() : repository.search(q);
     }
 
     public Note get(long id) {
