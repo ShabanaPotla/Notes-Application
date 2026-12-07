@@ -31,7 +31,7 @@ public class NoteService {
     }
 
     public List<Note> search(String q) {
-        return (q != null && !q.isBlank()) ? repository.search(q) : repository.findAll();
+        return repository.search(q);
     }
 
     public Note get(long id) {
