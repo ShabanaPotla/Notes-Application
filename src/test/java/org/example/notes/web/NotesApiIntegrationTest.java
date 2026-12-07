@@ -239,6 +239,113 @@ class NotesApiIntegrationTest {
         assertTrue(raw.contains("INVALID_QUERY"), raw);
     }
 
+    // ---- ENH-003: integration tests for GET /api/notes?q ----
+
+    @Test
+    void enh003_caseInsensitiveTitleAndDescriptionMatch() throws IOException {
+        long none = createOk("alpha", "zzz").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long matchInTitle = createOk("Hello WORLD", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long matchInDescription = createOk("something", "multi word: woRLd appears here").id();
+
+        TestApp.Response byTitle = app.get("/api/notes?q=heLLo");
+        assertEquals(200, byTitle.status(), byTitle.body());
+        assertTrue(byTitle.body().contains("\"id\":" + matchInTitle), byTitle.body());
+        assertFalse(byTitle.body().contains("\"id\":" + matchInDescription), byTitle.body());
+        assertFalse(byTitle.body().contains("\"id\":" + none), byTitle.body());
+
+        TestApp.Response byDescription = app.get("/api/notes?q=WoRlD");
+        assertEquals(200, byDescription.status(), byDescription.body());
+        assertTrue(byDescription.body().contains("\"id\":" + matchInTitle), byDescription.body());
+        assertTrue(byDescription.body().contains("\"id\":" + matchInDescription), byDescription.body());
+        assertFalse(byDescription.body().contains("\"id\":" + none), byDescription.body());
+    }
+
+    @Test
+    void enh003_qAbsentAndBlankReturnFullList() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response absent = app.get("/api/notes");
+        assertEquals(200, absent.status(), absent.body());
+        assertEquals(baseline, absent.body());
+
+        TestApp.Response blank = app.get("/api/notes?q=");
+        assertEquals(200, blank.status(), blank.body());
+        assertEquals(baseline, blank.body());
+
+        TestApp.Response spaces = app.get("/api/notes?q=%20%20");
+        assertEquals(200, spaces.status(), spaces.body());
+        assertEquals(baseline, spaces.body());
+    }
+
+    @Test
+    void enh003_unknownQueryParameterIsIgnoredAndReturnsFullList() throws IOException {
+        createOk("first", "d");
+        app.clock.advance(Duration.ofSeconds(1));
+        createOk("second", "d");
+
+        String baseline = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes?foo=1");
+        assertEquals(200, response.status(), response.body());
+        assertEquals(baseline, response.body());
+    }
+
+    @Test
+    void enh003_duplicateQReturns400InvalidQuery() throws IOException {
+        TestApp.Response response = app.get("/api/notes?q=a&q=b");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("\"code\":\"INVALID_QUERY\""), response.body());
+        assertTrue(response.body().contains("Invalid query parameters."), response.body());
+    }
+
+    @Test
+    void enh003_malformedPercentEncodingReturns400InvalidQuery() throws IOException {
+        TestApp.Response response = app.get("/api/notes?q=%ZZ");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("\"code\":\"INVALID_QUERY\""), response.body());
+    }
+
+    @Test
+    void enh003_specialCharsPercentUnderscoreAndBackslashInQAreTreatedLiterally() throws IOException {
+        long percent = createOk("100% legit", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long underscore = createOk("under_score", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long backslash = createOk("path C:\\temp\\file", "nope").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long decoy = createOk("other", "something else").id();
+
+        TestApp.Response percentSearch = app.get("/api/notes?q=%25");
+        assertEquals(200, percentSearch.status(), percentSearch.body());
+        assertTrue(percentSearch.body().contains("\"id\":" + percent), percentSearch.body());
+        assertFalse(percentSearch.body().contains("\"id\":" + underscore), percentSearch.body());
+        assertFalse(percentSearch.body().contains("\"id\":" + backslash), percentSearch.body());
+        assertFalse(percentSearch.body().contains("\"id\":" + decoy), percentSearch.body());
+
+        TestApp.Response underscoreSearch = app.get("/api/notes?q=_");
+        assertEquals(200, underscoreSearch.status(), underscoreSearch.body());
+        assertTrue(underscoreSearch.body().contains("\"id\":" + underscore), underscoreSearch.body());
+        assertFalse(underscoreSearch.body().contains("\"id\":" + percent), underscoreSearch.body());
+        assertFalse(underscoreSearch.body().contains("\"id\":" + backslash), underscoreSearch.body());
+        assertFalse(underscoreSearch.body().contains("\"id\":" + decoy), underscoreSearch.body());
+
+        // Backslash must be URL-encoded. %5C is "\"
+        TestApp.Response backslashSearch = app.get("/api/notes?q=%5C");
+        assertEquals(200, backslashSearch.status(), backslashSearch.body());
+        assertTrue(backslashSearch.body().contains("\"id\":" + backslash), backslashSearch.body());
+        assertFalse(backslashSearch.body().contains("\"id\":" + percent), backslashSearch.body());
+        assertFalse(backslashSearch.body().contains("\"id\":" + underscore), backslashSearch.body());
+        assertFalse(backslashSearch.body().contains("\"id\":" + decoy), backslashSearch.body());
+    }
+
     // ---- additional search coverage (q=) ----
 
     @Test
