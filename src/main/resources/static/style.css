@@ -158,9 +158,10 @@ button:disabled {
 /* Existing class-based search row (kept for backward compatibility) */
 .search-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.9rem;
 }
 
 .search-row input[type="text"] {
@@ -174,7 +175,7 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.9rem;
 }
 
 .panel .search-row input[type="text"],
