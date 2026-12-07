@@ -3,6 +3,8 @@ package org.example.notes.web;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.example.notes.model.CreateResult;
@@ -52,7 +54,15 @@ public class NotesApiHandler implements HttpHandler {
 
         if (COLLECTION_PATH.equals(path)) {
             switch (method) {
-                case "GET" -> SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+                case "GET" -> {
+                    String q = parseOptionalQ(exchange.getRequestURI().getRawQuery());
+                    String trimmed = (q == null) ? null : q.trim();
+                    if (trimmed == null || trimmed.isEmpty()) {
+                        SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+                    } else {
+                        SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(trimmed)));
+                    }
+                }
                 case "POST" -> create(exchange);
                 default -> throw methodNotAllowed(COLLECTION_METHODS);
             }
@@ -107,6 +117,59 @@ public class NotesApiHandler implements HttpHandler {
         return json.parseNoteRequest(body);
     }
 
+    /**
+     * Parses optional query parameter {@code q} from the raw query string.
+     *
+     * <p>Unknown parameters are ignored. If {@code q} appears multiple times or if parsing/decoding fails
+     * (malformed percent-encoding or invalid UTF-8), this throws {@link RequestRejectedException} with
+     * status 400.</p>
+     */
+    private String parseOptionalQ(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return null;
+        }
+
+        String q = null;
+        boolean seenQ = false;
+
+        String[] parts = rawQuery.split("&", -1);
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                continue;
+            }
+
+            String rawKey;
+            String rawValue;
+            int eq = part.indexOf('=');
+            if (eq >= 0) {
+                rawKey = part.substring(0, eq);
+                rawValue = part.substring(eq + 1);
+            } else {
+                rawKey = part;
+                rawValue = "";
+            }
+
+            final String key;
+            final String value;
+            try {
+                key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
+                value = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                throw invalidQuery();
+            }
+
+            if ("q".equals(key)) {
+                if (seenQ) {
+                    throw invalidQuery();
+                }
+                seenQ = true;
+                q = (value == null) ? "" : value;
+            }
+        }
+
+        return q;
+    }
+
     /** A non-numeric or out-of-range id behaves like an unknown note (404). */
     private static long parseId(String digits) {
         try {
@@ -118,5 +181,9 @@ public class NotesApiHandler implements HttpHandler {
 
     private static RequestRejectedException methodNotAllowed(String allow) {
         return new RequestRejectedException(405, "METHOD_NOT_ALLOWED", "Method not allowed.", allow);
+    }
+
+    private static RequestRejectedException invalidQuery() {
+        return new RequestRejectedException(400, "INVALID_QUERY", "Invalid query parameters.", null);
     }
 }
