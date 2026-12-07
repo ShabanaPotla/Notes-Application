@@ -34,6 +34,14 @@ public class NoteService {
         return repository.search(q);
     }
 
+    public List<Note> search(String query) {
+        String trimmedQuery = query == null ? "" : query.trim();
+        if (trimmedQuery.isBlank()) {
+            return repository.findAll();
+        }
+        return repository.search(trimmedQuery);
+    }
+
     public Note get(long id) {
         return repository.findById(id).orElseThrow(() -> new NotFoundException(NOT_FOUND_MESSAGE));
     }
