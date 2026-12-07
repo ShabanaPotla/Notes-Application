@@ -137,6 +137,22 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Search row (class-based) - minimal shared styles for new search controls */
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 0.75rem;
+}
+
+/* Optional: allow search input to flex within the row */
+.search-row input[type="text"],
+.search-row input[type="search"] {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
 /* New search row (id-based) */
 #search-row {
   display: flex;
