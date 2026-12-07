@@ -31,6 +31,7 @@
   var inFlight = false;
   var idempotencyKey = newKey();
 
+  // ENH-003 search state
   var currentSearch = '';
 
   function newKey() {
@@ -326,25 +327,11 @@
   });
   document.getElementById('detail-close').addEventListener('click', closeDetail);
 
+  // ENH-003 search UI wiring
   if (searchInput) {
     currentSearch = searchInput.value || '';
 
     searchInput.addEventListener('input', function () {
-      clearMessage();
-      currentSearch = searchInput.value || '';
-      loadList();
-    });
-
-    // Some UIs only update on change; keeping both preserves behavior across browsers and input methods.
-    searchInput.addEventListener('change', function () {
-      clearMessage();
-      currentSearch = searchInput.value || '';
-      loadList();
-    });
-
-    // Optional: allow older browsers / non-input events to still trigger updates.
-    searchInput.addEventListener('keyup', function () {
-      // keyup can be redundant with input; harmless.
       clearMessage();
       currentSearch = searchInput.value || '';
       loadList();
@@ -357,11 +344,9 @@
       currentSearch = '';
       if (searchInput) {
         searchInput.value = '';
-      }
-      loadList();
-      if (searchInput) {
         searchInput.focus();
       }
+      loadList();
     });
   }
 
