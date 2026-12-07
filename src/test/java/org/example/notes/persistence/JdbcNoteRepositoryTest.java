@@ -217,4 +217,49 @@ class JdbcNoteRepositoryTest {
 
         assertEquals(List.of(created.id()), repository.search("%_\\").stream().map(Note::id).toList());
     }
+
+    @Test
+    void searchMatchesPercentLiterallyNotAsWildcard() {
+        Note percent = repository.create(new NoteInput("100% match", "contains percent: %"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("no percent here", "completely unrelated"));
+
+        List<Note> results = repository.search("%");
+
+        assertEquals(List.of(percent.id()), results.stream().map(Note::id).toList());
+    }
+
+    @Test
+    void searchMatchesUnderscoreLiterallyNotAsWildcard() {
+        Note underscore = repository.create(new NoteInput("has_under", "contains underscore _"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("hasXunder", "would match if _ were wildcard but must not"));
+
+        List<Note> results = repository.search("_");
+
+        assertEquals(List.of(underscore.id()), results.stream().map(Note::id).toList());
+    }
+
+    @Test
+    void searchMatchesBackslashLiterally() {
+        Note backslash = repository.create(new NoteInput("path", "C:\\temp\\notes"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("other", "no slashes here"));
+
+        List<Note> results = repository.search("\\");
+
+        assertEquals(List.of(backslash.id()), results.stream().map(Note::id).toList());
+    }
+
+    @Test
+    void searchIsNewestFirstWithIdAsTieBreaker() {
+        Note older = repository.create(new NoteInput("match", "x"));
+        clock.advance(Duration.ofSeconds(1));
+        Note newer = repository.create(new NoteInput("match", "y"));
+        Note sameInstantAsNewer = repository.create(new NoteInput("match", "z"));
+
+        List<Note> results = repository.search("match");
+
+        assertEquals(List.of(sameInstantAsNewer.id(), newer.id(), older.id()), results.stream().map(Note::id).toList());
+    }
 }
