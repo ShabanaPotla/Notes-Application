@@ -54,15 +54,7 @@ public class NotesApiHandler implements HttpHandler {
 
         if (COLLECTION_PATH.equals(path)) {
             switch (method) {
-                case "GET" -> {
-                    String q = parseOptionalQ(exchange.getRequestURI().getRawQuery());
-                    String trimmed = (q == null) ? null : q.trim();
-                    if (trimmed == null || trimmed.isEmpty()) {
-                        SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
-                    } else {
-                        SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(trimmed)));
-                    }
-                }
+                case "GET" -> listOrSearch(exchange);
                 case "POST" -> create(exchange);
                 default -> throw methodNotAllowed(COLLECTION_METHODS);
             }
@@ -80,6 +72,56 @@ public class NotesApiHandler implements HttpHandler {
             return;
         }
         throw new NotFoundException("Not found.");
+    }
+
+    private void listOrSearch(HttpExchange exchange) throws IOException {
+        String rawQuery = exchange.getRequestURI().getRawQuery();
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+            return;
+        }
+
+        String q = null;
+
+        String[] parts = rawQuery.split("&", -1);
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                continue;
+            }
+
+            String rawKey;
+            String rawValue;
+            int eq = part.indexOf('=');
+            if (eq >= 0) {
+                rawKey = part.substring(0, eq);
+                rawValue = part.substring(eq + 1);
+            } else {
+                rawKey = part;
+                rawValue = "";
+            }
+
+            final String key;
+            final String value;
+            try {
+                key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
+                value = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                throw invalidQuery();
+            }
+
+            if ("q".equals(key)) {
+                if (q != null) {
+                    throw invalidQuery();
+                }
+                q = value;
+            }
+        }
+
+        if (q == null || q.trim().isEmpty()) {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+        } else {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(q.trim())));
+        }
     }
 
     private void create(HttpExchange exchange) throws IOException {
@@ -115,59 +157,6 @@ public class NotesApiHandler implements HttpHandler {
         byte[] body = guard.readBody(exchange.getRequestBody(),
                 exchange.getRequestHeaders().getFirst("Content-Length"));
         return json.parseNoteRequest(body);
-    }
-
-    /**
-     * Parses optional query parameter {@code q} from the raw query string.
-     *
-     * <p>Unknown parameters are ignored. If {@code q} appears multiple times or if parsing/decoding fails
-     * (malformed percent-encoding or invalid UTF-8), this throws {@link RequestRejectedException} with
-     * status 400.</p>
-     */
-    private String parseOptionalQ(String rawQuery) {
-        if (rawQuery == null || rawQuery.isEmpty()) {
-            return null;
-        }
-
-        String q = null;
-        boolean seenQ = false;
-
-        String[] parts = rawQuery.split("&", -1);
-        for (String part : parts) {
-            if (part.isEmpty()) {
-                continue;
-            }
-
-            String rawKey;
-            String rawValue;
-            int eq = part.indexOf('=');
-            if (eq >= 0) {
-                rawKey = part.substring(0, eq);
-                rawValue = part.substring(eq + 1);
-            } else {
-                rawKey = part;
-                rawValue = "";
-            }
-
-            final String key;
-            final String value;
-            try {
-                key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
-                value = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
-            } catch (IllegalArgumentException e) {
-                throw invalidQuery();
-            }
-
-            if ("q".equals(key)) {
-                if (seenQ) {
-                    throw invalidQuery();
-                }
-                seenQ = true;
-                q = (value == null) ? "" : value;
-            }
-        }
-
-        return q;
     }
 
     /** A non-numeric or out-of-range id behaves like an unknown note (404). */
