@@ -5,6 +5,8 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.example.notes.model.CreateResult;
@@ -54,7 +56,7 @@ public class NotesApiHandler implements HttpHandler {
 
         if (COLLECTION_PATH.equals(path)) {
             switch (method) {
-                case "GET" -> listOrSearch(exchange);
+                case "GET" -> listWithOptionalSearch(exchange);
                 case "POST" -> create(exchange);
                 default -> throw methodNotAllowed(COLLECTION_METHODS);
             }
@@ -74,14 +76,31 @@ public class NotesApiHandler implements HttpHandler {
         throw new NotFoundException("Not found.");
     }
 
-    private void listOrSearch(HttpExchange exchange) throws IOException {
+    private void listWithOptionalSearch(HttpExchange exchange) throws IOException {
         String rawQuery = exchange.getRequestURI().getRawQuery();
-        if (rawQuery == null || rawQuery.isEmpty()) {
-            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
-            return;
-        }
+        Map<String, String> query = parseQuery(rawQuery);
 
-        String q = null;
+        String q = query.get("q");
+        if (q == null || q.trim().isEmpty()) {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+        } else {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(q.trim())));
+        }
+    }
+
+    /**
+     * Parses a raw query string into a map.
+     *
+     * <ul>
+     *   <li>Unknown keys are ignored by callers, but duplicates are rejected here.</li>
+     *   <li>Malformed percent-encoding / UTF-8 decode issues are rejected.</li>
+     * </ul>
+     */
+    private Map<String, String> parseQuery(String rawQuery) {
+        Map<String, String> params = new HashMap<>();
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return params;
+        }
 
         String[] parts = rawQuery.split("&", -1);
         for (String part : parts) {
@@ -103,25 +122,20 @@ public class NotesApiHandler implements HttpHandler {
             final String key;
             final String value;
             try {
+                // URLDecoder treats '+' as space; acceptable for this API as per requirements.
                 key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
                 value = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
             } catch (IllegalArgumentException e) {
                 throw invalidQuery();
             }
 
-            if ("q".equals(key)) {
-                if (q != null) {
-                    throw invalidQuery();
-                }
-                q = value;
+            if (params.containsKey(key)) {
+                throw invalidQuery();
             }
+            params.put(key, value);
         }
 
-        if (q == null || q.trim().isEmpty()) {
-            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
-        } else {
-            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(q.trim())));
-        }
+        return params;
     }
 
     private void create(HttpExchange exchange) throws IOException {
