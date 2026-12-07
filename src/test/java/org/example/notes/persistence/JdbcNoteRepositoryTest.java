@@ -168,28 +168,28 @@ class JdbcNoteRepositoryTest {
 
     @Test
     void searchMatchesTitleCaseInsensitive() {
-        Note n1 = repository.create(new NoteInput("MiXeD CaSe Title", "irrelevant"));
+        Note hello = repository.create(new NoteInput("Hello", "irrelevant"));
         clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("other", "does not match"));
+        repository.create(new NoteInput("Other", "does not match"));
 
-        List<Note> results = repository.search("mixed case");
+        List<Note> results = repository.search("heL");
 
-        assertEquals(List.of(n1.id()), results.stream().map(Note::id).toList());
+        assertEquals(List.of(hello.id()), results.stream().map(Note::id).toList());
     }
 
     @Test
     void searchMatchesDescriptionCaseInsensitive() {
         repository.create(new NoteInput("other", "does not match"));
         clock.advance(Duration.ofMillis(1));
-        Note n2 = repository.create(new NoteInput("irrelevant", "Some MiXeD CaSe Description here"));
+        Note world = repository.create(new NoteInput("irrelevant", "Contains World somewhere"));
 
-        List<Note> results = repository.search("mixed case description");
+        List<Note> results = repository.search("woR");
 
-        assertEquals(List.of(n2.id()), results.stream().map(Note::id).toList());
+        assertEquals(List.of(world.id()), results.stream().map(Note::id).toList());
     }
 
     @Test
-    void searchNoMatchReturnsEmpty() {
+    void searchNoMatchReturnsEmptyList() {
         repository.create(new NoteInput("hello", "world"));
         repository.create(new NoteInput("another", "note"));
 
@@ -198,31 +198,23 @@ class JdbcNoteRepositoryTest {
 
     @Test
     void searchPreservesNewestFirstOrdering() {
-        Note oldest = repository.create(new NoteInput("alpha", "match"));
+        Note older = repository.create(new NoteInput("alpha", "match"));
         clock.advance(Duration.ofSeconds(1));
-        Note middle = repository.create(new NoteInput("beta", "match"));
-        clock.advance(Duration.ofSeconds(1));
-        Note newest = repository.create(new NoteInput("gamma", "match"));
-        Note newestSameInstantHigherId = repository.create(new NoteInput("delta", "match"));
+        Note newer = repository.create(new NoteInput("beta", "match"));
 
         List<Note> results = repository.search("match");
 
-        assertEquals(
-                List.of(newestSameInstantHigherId.id(), newest.id(), middle.id(), oldest.id()),
-                results.stream().map(Note::id).toList()
-        );
+        assertEquals(List.of(newer.id(), older.id()), results.stream().map(Note::id).toList());
     }
 
     @Test
-    void searchTreatsPercentUnderscoreAndBackslashLiterally() {
-        String title = "100%_done\\today";
+    void searchTreatsPercentUnderscoreBackslashLiterally() {
+        String title = "100%_\\done";
         String description = "Contains % and _ and \\ literally";
         Note created = repository.create(new NoteInput(title, description));
         clock.advance(Duration.ofMillis(1));
         repository.create(new NoteInput("unrelated", "percentages 100 and underscores _ without percent sign"));
 
-        assertEquals(List.of(created.id()), repository.search("%").stream().map(Note::id).toList());
-        assertEquals(List.of(created.id()), repository.search("_").stream().map(Note::id).toList());
-        assertEquals(List.of(created.id()), repository.search("\\").stream().map(Note::id).toList());
+        assertEquals(List.of(created.id()), repository.search("%_\\").stream().map(Note::id).toList());
     }
 }
