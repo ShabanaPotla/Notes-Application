@@ -18,7 +18,7 @@
   var detailTimes = document.getElementById('detail-times');
 
   var searchInput = document.getElementById('search');
-  var searchClearButton = document.getElementById('search-clear');
+  var searchClearButton = document.getElementById('clear-search');
 
   var CONFLICT_MESSAGE = 'This note was already saved earlier with different content. ' +
     'Check the list, then submit again if you still want to save it.';
@@ -108,7 +108,6 @@
   // ---- list and detail ----
 
   function loadList() {
-    currentSearch = searchInput ? searchInput.value : currentSearch;
     var trimmed = (currentSearch || '').trim();
     var path = trimmed ? ('/api/notes?q=' + encodeURIComponent(trimmed)) : '/api/notes';
 
@@ -118,6 +117,7 @@
         return;
       }
       renderList(result.data);
+      // Do not close/hide existing detail panel on list reload; it is managed separately.
     }, function () {
       showMessage(GENERIC_ERROR, true);
     });
@@ -326,12 +326,15 @@
   document.getElementById('detail-close').addEventListener('click', closeDetail);
 
   if (searchInput) {
+    currentSearch = searchInput.value || '';
     searchInput.addEventListener('input', function () {
       clearMessage();
+      currentSearch = searchInput.value || '';
       loadList();
     });
     searchInput.addEventListener('change', function () {
       clearMessage();
+      currentSearch = searchInput.value || '';
       loadList();
     });
   }
@@ -339,10 +342,10 @@
   if (searchClearButton) {
     searchClearButton.addEventListener('click', function () {
       clearMessage();
+      currentSearch = '';
       if (searchInput) {
         searchInput.value = '';
       }
-      currentSearch = '';
       loadList();
       if (searchInput) {
         searchInput.focus();
