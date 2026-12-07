@@ -14,6 +14,9 @@ public interface NoteRepository {
     /** All notes, newest first. */
     List<Note> findAll();
 
+    /** Notes whose title or description contains the query (case-insensitive), newest first. */
+    List<Note> search(String query);
+
     Optional<Note> findById(long id);
 
     /** Plain create without an idempotency key. */
