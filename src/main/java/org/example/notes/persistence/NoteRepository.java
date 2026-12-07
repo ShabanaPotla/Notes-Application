@@ -43,4 +43,10 @@ public interface NoteRepository {
 
     /** Search notes by literal substring match on title or description, case-insensitive, newest first. */
     List<Note> searchEnh003(String query);
+
+    /**
+     * ENH-003: Search notes by literal substring match on title or description, case-insensitive,
+     * newest first. Input is already validated/trimmed by the service/handler.
+     */
+    List<Note> searchEnh003(String query);
 }
