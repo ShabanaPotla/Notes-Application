@@ -128,6 +128,28 @@ public class JdbcNoteRepository implements NoteRepository {
         }
     }
 
+    @Override
+    public List<Note> search(String query) {
+        String pattern = toLikePattern(query);
+        try (Connection connection = database.connection();
+                PreparedStatement statement = connection.prepareStatement(
+                        SELECT_NOTE
+                                + " WHERE LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'"
+                                + " ORDER BY created_at DESC, id DESC")) {
+            statement.setString(1, pattern);
+            statement.setString(2, pattern);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<Note> notes = new ArrayList<>();
+                while (rows.next()) {
+                    notes.add(readNote(rows));
+                }
+                return notes;
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not search notes.", e);
+        }
+    }
+
     private Note insertWithKey(String key, String hash, NoteInput input) throws SQLException {
         try (Connection connection = database.connection()) {
             connection.setAutoCommit(false);
@@ -233,6 +255,26 @@ public class JdbcNoteRepository implements NoteRepository {
         } catch (SQLException ignored) {
             // The connection is closed right after; nothing more to do.
         }
+    }
+
+    /**
+     * Escapes LIKE metacharacters using backslash so the input is treated as a literal substring
+     * when used with {@code LIKE ... ESCAPE '\'}.
+     */
+    private static String escapeLikeLiteral(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\' || c == '%' || c == '_') {
+                out.append('\\');
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    private static String toLikePattern(String query) {
+        return "%" + escapeLikeLiteral(query.toLowerCase()) + "%";
     }
 
     private record StoredKey(String payloadHash, Note note) {
