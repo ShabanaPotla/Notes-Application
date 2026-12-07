@@ -168,6 +168,26 @@ button:disabled {
   min-width: 0;
 }
 
+/* Minimal CSS for the new search row in the notes list panel */
+.panel .search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 0.75rem;
+}
+
+.panel .search-row input[type="text"],
+.panel .search-row input[type="search"] {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.panel .search-row button,
+.panel .search-row .button {
+  flex: 0 0 auto;
+}
+
 .note-list {
   list-style: none;
   margin: 0;
@@ -219,6 +239,16 @@ button:disabled {
   }
 
   #search-clear {
+    width: 100%;
+  }
+
+  /* Responsive behavior for notes list panel search row */
+  .panel .search-row {
+    align-items: stretch;
+  }
+
+  .panel .search-row button,
+  .panel .search-row .button {
     width: 100%;
   }
 }
