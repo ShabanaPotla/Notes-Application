@@ -14,6 +14,15 @@ public interface NoteRepository {
     /** All notes, newest first. */
     List<Note> findAll();
 
+    /**
+     * Search notes by a literal substring query (no stemming, tokenization, or wildcard semantics).
+     * Results are returned newest first, consistent with {@link #findAll()}.
+     *
+     * @param query literal substring to search for (already validated/trimmed by the service)
+     * @return matching notes, newest first
+     */
+    List<Note> search(String query);
+
     Optional<Note> findById(long id);
 
     /** Plain create without an idempotency key. */
