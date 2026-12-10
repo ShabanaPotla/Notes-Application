@@ -28,6 +28,8 @@ public class JdbcNoteRepository implements NoteRepository {
     private static final String LOCK_TIMEOUT_SQL_STATE = "HYT00";
     private static final int MAX_ATTEMPTS = 2;
 
+    private static final String LIKE_ESCAPE = "\\";
+
     private final Database database;
     private final Clock clock;
 
@@ -58,6 +60,28 @@ public class JdbcNoteRepository implements NoteRepository {
             return findById(connection, id);
         } catch (SQLException e) {
             throw new PersistenceException("Could not read the note.", e);
+        }
+    }
+
+    @Override
+    public List<Note> search(String query) {
+        String pattern = "%" + escapeLikePattern(query.toLowerCase()) + "%";
+        try (Connection connection = database.connection();
+                PreparedStatement statement = connection.prepareStatement(
+                        SELECT_NOTE
+                                + " WHERE LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'"
+                                + " ORDER BY created_at DESC, id DESC")) {
+            statement.setString(1, pattern);
+            statement.setString(2, pattern);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<Note> notes = new ArrayList<>();
+                while (rows.next()) {
+                    notes.add(readNote(rows));
+                }
+                return notes;
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not search notes.", e);
         }
     }
 
@@ -225,6 +249,14 @@ public class JdbcNoteRepository implements NoteRepository {
 
     private static boolean isLockTimeout(SQLException e) {
         return e.getErrorCode() == LOCK_TIMEOUT_ERROR_CODE || LOCK_TIMEOUT_SQL_STATE.equals(e.getSQLState());
+    }
+
+    private static String escapeLikePattern(String input) {
+        // Escape the escape character first, then LIKE wildcards.
+        // We use: LIKE ? ESCAPE '\' so '\' must be doubled inside the pattern.
+        return input.replace(LIKE_ESCAPE, LIKE_ESCAPE + LIKE_ESCAPE)
+                .replace("%", LIKE_ESCAPE + "%")
+                .replace("_", LIKE_ESCAPE + "_");
     }
 
     private static void rollbackQuietly(Connection connection) {
