@@ -3,6 +3,8 @@ package org.example.notes.web;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.example.notes.model.CreateResult;
@@ -52,7 +54,7 @@ public class NotesApiHandler implements HttpHandler {
 
         if (COLLECTION_PATH.equals(path)) {
             switch (method) {
-                case "GET" -> SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+                case "GET" -> SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(parseSearchQuery(exchange))));
                 case "POST" -> create(exchange);
                 default -> throw methodNotAllowed(COLLECTION_METHODS);
             }
@@ -116,6 +118,42 @@ public class NotesApiHandler implements HttpHandler {
         }
     }
 
+    private static String parseSearchQuery(HttpExchange exchange) {
+        String raw = exchange.getRequestURI().getRawQuery();
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+
+        try {
+            String[] parts = raw.split("&");
+            for (String part : parts) {
+                if (part.isEmpty()) {
+                    throw new MalformedRequestException(400, "MALFORMED_REQUEST", "Malformed query string.");
+                }
+
+                int eq = part.indexOf('=');
+                String rawKey;
+                String rawValue;
+                if (eq < 0) {
+                    rawKey = part;
+                    rawValue = "";
+                } else {
+                    rawKey = part.substring(0, eq);
+                    rawValue = part.substring(eq + 1);
+                }
+
+                String key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
+                if ("q".equals(key)) {
+                    return URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
+                }
+            }
+            return null;
+        } catch (IllegalArgumentException e) {
+            // Thrown by URLDecoder on malformed % sequences.
+            throw new MalformedRequestException(400, "MALFORMED_REQUEST", "Malformed query string.");
+        }
+    }
+    
     private static RequestRejectedException methodNotAllowed(String allow) {
         return new RequestRejectedException(405, "METHOD_NOT_ALLOWED", "Method not allowed.", allow);
     }
