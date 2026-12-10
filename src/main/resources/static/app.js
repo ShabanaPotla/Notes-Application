@@ -12,6 +12,9 @@
   var messageBox = document.getElementById('message');
   var listElement = document.getElementById('notes');
   var emptyMessage = document.getElementById('empty-message');
+  var searchInput = document.getElementById('search-q');
+  var searchClearButton = document.getElementById('search-clear');
+  var emptySearchMessage = document.getElementById('empty-search-message');
   var detailPanel = document.getElementById('detail');
   var detailTitle = document.getElementById('detail-title');
   var detailDescription = document.getElementById('detail-description');
@@ -26,6 +29,9 @@
   var shownId = null;     // id of the note in the detail panel
   var inFlight = false;
   var idempotencyKey = newKey();
+
+  var currentSearch = '';
+  var searchDebounceTimer = null;
 
   function newKey() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -103,7 +109,9 @@
   // ---- list and detail ----
 
   function loadList() {
-    return api('GET', '/api/notes').then(function (result) {
+    var q = (currentSearch || '').trim();
+    var path = q ? '/api/notes?q=' + encodeURIComponent(q) : '/api/notes';
+    return api('GET', path).then(function (result) {
       if (result.status !== 200 || !Array.isArray(result.data)) {
         showMessage(GENERIC_ERROR, true);
         return;
@@ -116,7 +124,16 @@
 
   function renderList(notes) {
     listElement.replaceChildren();
-    emptyMessage.hidden = notes.length !== 0;
+
+    var hasSearch = (currentSearch || '').trim() !== '';
+    if (notes.length === 0) {
+      emptyMessage.hidden = hasSearch;
+      emptySearchMessage.hidden = !hasSearch;
+    } else {
+      emptyMessage.hidden = true;
+      emptySearchMessage.hidden = true;
+    }
+
     notes.forEach(function (note) {
       var item = document.createElement('li');
       item.className = 'note-item';
@@ -299,6 +316,23 @@
     });
   }
 
+  function setSearch(value) {
+    currentSearch = value || '';
+    if (searchInput) {
+      searchInput.value = currentSearch;
+    }
+  }
+
+  function scheduleSearchReload() {
+    if (searchDebounceTimer !== null) {
+      window.clearTimeout(searchDebounceTimer);
+    }
+    searchDebounceTimer = window.setTimeout(function () {
+      searchDebounceTimer = null;
+      loadList();
+    }, 200);
+  }
+
   form.addEventListener('submit', onSubmit);
   cancelButton.addEventListener('click', function () {
     clearMessage();
@@ -315,6 +349,22 @@
     }
   });
   document.getElementById('detail-close').addEventListener('click', closeDetail);
+
+  if (searchInput) {
+    setSearch(searchInput.value);
+    searchInput.addEventListener('input', function () {
+      setSearch(searchInput.value);
+      scheduleSearchReload();
+    });
+  }
+
+  if (searchClearButton) {
+    searchClearButton.addEventListener('click', function () {
+      clearMessage();
+      setSearch('');
+      loadList();
+    });
+  }
 
   loadList();
 })();
