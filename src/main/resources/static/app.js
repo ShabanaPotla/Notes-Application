@@ -134,6 +134,9 @@
       emptySearchMessage.hidden = true;
     }
 
+    // Ensure empty / empty-search messages always reflect the latest query.
+    setSearch(currentSearch);
+
     notes.forEach(function (note) {
       var item = document.createElement('li');
       item.className = 'note-item';
@@ -320,6 +323,11 @@
     currentSearch = value || '';
     if (searchInput) {
       searchInput.value = currentSearch;
+    }
+
+    if (searchClearButton) {
+      var trimmedSearch = (currentSearch || '').trim();
+      searchClearButton.hidden = trimmedSearch === '';
     }
   }
 
