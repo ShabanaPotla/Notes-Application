@@ -8,7 +8,12 @@ import org.example.notes.model.NotFoundException;
 import org.example.notes.persistence.NoteRepository;
 import org.example.notes.validation.NoteValidator;
 
-/** Validates first, then persists. Nothing reaches the repository when validation fails. */
+/**
+ * Validates first, then persists. Nothing reaches the repository when validation fails.
+ * <p>
+ * ENH-001: Provides permissive, read-only search that normalizes input and falls back to {@link #list()}
+ * when the query is {@code null} or blank.
+ */
 public class NoteService {
 
     private static final String NOT_FOUND_MESSAGE = "Note not found.";
@@ -41,7 +46,7 @@ public class NoteService {
             return list();
         }
         String trimmedQ = q.trim();
-        if (trimmedQ.isBlank()) {
+        if (trimmedQ.isEmpty()) {
             return list();
         }
         return repository.search(trimmedQ);
