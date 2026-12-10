@@ -15,8 +15,14 @@ public interface NoteRepository {
     List<Note> findAll();
 
     /**
-     * Search notes by a literal substring query (no stemming, tokenization, or wildcard semantics).
-     * Results are returned newest first, consistent with {@link #findAll()}.
+     * Search notes by a literal substring query.
+     * <p>
+     * Contract (ENH-001):
+     * <ul>
+     *   <li>{@code query} is already validated/trimmed by the service and must be non-blank.</li>
+     *   <li>Matches are case-insensitive substrings in {@code title} or {@code description}.</li>
+     *   <li>Results are returned newest first, consistent with {@link #findAll()}.</li>
+     * </ul>
      *
      * @param query literal substring to search for (already validated/trimmed by the service)
      * @return matching notes, newest first
