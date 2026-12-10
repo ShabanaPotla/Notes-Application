@@ -230,4 +230,61 @@ class JdbcNoteRepositoryTest {
         assertEquals("changed", after.get(0).title());
         assertEquals("t0", after.get(48).title());
     }
+
+    @Test
+    void search_matches_title_case_insensitive() {
+        Note match = repository.create(new NoteInput("HeLLo WoRLd", "alpha"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("Other", "beta"));
+
+        assertEquals(List.of(match), repository.search("hello"));
+        assertEquals(List.of(match), repository.search("WORLD"));
+        assertEquals(List.of(match), repository.search("hElLo wOrLd"));
+    }
+
+    @Test
+    void search_matches_description_case_insensitive() {
+        repository.create(new NoteInput("First", "alpha"));
+        clock.advance(Duration.ofMillis(1));
+        Note match = repository.create(new NoteInput("Second", "Contains NeEdLe Here"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("Third", "gamma"));
+
+        assertEquals(List.of(match), repository.search("needle"));
+        assertEquals(List.of(match), repository.search("NEEDLE"));
+        assertEquals(List.of(match), repository.search("nEeDlE"));
+    }
+
+    @Test
+    void search_returns_empty_when_no_match() {
+        repository.create(new NoteInput("Hello", "World"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("Other", "Thing"));
+
+        assertTrue(repository.search("nope").isEmpty());
+        assertTrue(repository.search("xyz").isEmpty());
+    }
+
+    @Test
+    void search_treats_percent_and_underscore_literally() {
+        Note percent = repository.create(new NoteInput("contains 100% value", "alpha"));
+        clock.advance(Duration.ofMillis(1));
+        Note underscore = repository.create(new NoteInput("contains a_b token", "beta"));
+        clock.advance(Duration.ofMillis(1));
+        Note both = repository.create(new NoteInput("mix % and _ together", "gamma"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("plain", "no special chars"));
+
+        // Ensure searching for '%' does not act as a wildcard returning everything.
+        List<Note> percentResults = repository.search("%");
+        assertEquals(List.of(both, percent), percentResults);
+
+        // Ensure searching for '_' matches notes containing literal underscore.
+        List<Note> underscoreResults = repository.search("_");
+        assertEquals(List.of(both, underscore), underscoreResults);
+
+        // Ensure ordering is newest first when multiple results match.
+        assertEquals(List.of(both, percent), percentResults);
+        assertEquals(List.of(both, underscore), underscoreResults);
+    }
 }
