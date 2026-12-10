@@ -119,27 +119,34 @@ public class NotesApiHandler implements HttpHandler {
     }
 
     private static String parseSearchQuery(HttpExchange exchange) {
-        String raw = exchange.getRequestURI().getRawQuery();
-        if (raw == null || raw.isBlank()) {
+        String rawQuery = exchange.getRequestURI().getRawQuery();
+        if (rawQuery == null || rawQuery.isBlank()) {
             return null;
         }
 
         try {
-            String[] parts = raw.split("&");
+            String[] parts = rawQuery.split("&", -1);
             for (String part : parts) {
                 if (part.isEmpty()) {
-                    throw new MalformedRequestException(400, "MALFORMED_REQUEST", "Malformed query string.");
+                    // e.g. /api/notes?&& should be treated as malformed
+                    throw new MalformedRequestException("Malformed query string.");
                 }
 
                 int eq = part.indexOf('=');
                 String rawKey;
                 String rawValue;
                 if (eq < 0) {
+                    // key present, value empty
                     rawKey = part;
                     rawValue = "";
                 } else {
                     rawKey = part.substring(0, eq);
                     rawValue = part.substring(eq + 1);
+                }
+
+                if (rawKey.isEmpty()) {
+                    // e.g. '=x'
+                    throw new MalformedRequestException("Malformed query string.");
                 }
 
                 String key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
@@ -150,7 +157,7 @@ public class NotesApiHandler implements HttpHandler {
             return null;
         } catch (IllegalArgumentException e) {
             // Thrown by URLDecoder on malformed % sequences.
-            throw new MalformedRequestException(400, "MALFORMED_REQUEST", "Malformed query string.");
+            throw new MalformedRequestException("Malformed query string.");
         }
     }
     
