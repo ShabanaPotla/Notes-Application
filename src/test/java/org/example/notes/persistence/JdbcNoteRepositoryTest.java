@@ -112,7 +112,7 @@ class JdbcNoteRepositoryTest {
 
     @Test
     void searchIsNewestFirstWhenMultipleMatches() {
-        repository.create(new NoteInput("match", "first"));
+        Note first = repository.create(new NoteInput("match", "first"));
         clock.advance(Duration.ofSeconds(1));
         Note second = repository.create(new NoteInput("match", "second"));
         clock.advance(Duration.ofSeconds(1));
@@ -120,9 +120,7 @@ class JdbcNoteRepositoryTest {
 
         List<Note> results = repository.search("match");
 
-        assertEquals(List.of(third.id(), second.id()),
-                results.stream().map(Note::id).toList().subList(0, 2));
-        assertEquals(List.of(third, second, results.get(2)), results); // ensures ordering overall
+        assertEquals(List.of(third, second, first), results);
     }
 
     @Test
@@ -203,6 +201,17 @@ class JdbcNoteRepositoryTest {
         assertEquals("22001", assertInstanceOf(SQLException.class, title.getCause()).getSQLState());
         assertEquals("22001", assertInstanceOf(SQLException.class, description.getCause()).getSQLState());
         assertTrue(repository.findAll().isEmpty());
+    }
+
+    @Test
+    void searchOrderingIsNewestFirstAndDeterministic() {
+        Note first = repository.create(new NoteInput("match", "first"));
+        clock.advance(Duration.ofSeconds(1));
+        Note second = repository.create(new NoteInput("match", "second"));
+        clock.advance(Duration.ofSeconds(1));
+        Note third = repository.create(new NoteInput("match", "third"));
+
+        assertEquals(List.of(third, second, first), repository.search("match"));
     }
 
     @Test
