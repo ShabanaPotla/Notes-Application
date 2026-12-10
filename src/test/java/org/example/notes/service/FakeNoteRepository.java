@@ -37,6 +37,28 @@ class FakeNoteRepository implements NoteRepository {
     }
 
     @Override
+    public List<Note> search(String query) {
+        calls++;
+        String q = query == null ? "" : query.trim().toLowerCase();
+        if (q.isEmpty()) {
+            return findAll();
+        }
+
+        List<Note> matches = new ArrayList<>();
+        for (Note note : notes.values()) {
+            String title = note.title() == null ? "" : note.title();
+            String description = note.description() == null ? "" : note.description();
+            if (title.toLowerCase().contains(q) || description.toLowerCase().contains(q)) {
+                matches.add(note);
+            }
+        }
+
+        // Newest first: Fake uses monotonically increasing IDs; sort by id desc.
+        matches.sort(Comparator.comparingLong(Note::id).reversed());
+        return matches;
+    }
+
+    @Override
     public Note create(NoteInput input) {
         calls++;
         Note note = new Note(nextId++, input.title(), input.description(), NOW, NOW);
