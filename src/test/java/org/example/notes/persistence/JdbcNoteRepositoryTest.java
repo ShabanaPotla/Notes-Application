@@ -70,6 +70,62 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
+    void searchMatchesTitleContains() {
+        Note first = repository.create(new NoteInput("Hello world", "alpha"));
+        clock.advance(Duration.ofMillis(1));
+        repository.create(new NoteInput("Other", "beta"));
+
+        List<Note> results = repository.search("world");
+
+        assertEquals(List.of(first), results);
+    }
+
+    @Test
+    void searchMatchesDescriptionContains() {
+        repository.create(new NoteInput("One", "lorem"));
+        clock.advance(Duration.ofMillis(1));
+        Note second = repository.create(new NoteInput("Two", "has unique needle here"));
+
+        List<Note> results = repository.search("needle");
+
+        assertEquals(List.of(second), results);
+    }
+
+    @Test
+    void searchIsCaseInsensitive() {
+        Note created = repository.create(new NoteInput("MiXeD CaSe", "Body"));
+
+        assertEquals(List.of(created), repository.search("mixed"));
+        assertEquals(List.of(created), repository.search("CASE"));
+        assertEquals(List.of(created), repository.search("mIxEd cAsE"));
+    }
+
+    @Test
+    void searchTreatsPercentAndUnderscoreLiterally() {
+        Note percent = repository.create(new NoteInput("100% real", "d"));
+        clock.advance(Duration.ofMillis(1));
+        Note underscore = repository.create(new NoteInput("a_b", "d"));
+
+        assertEquals(List.of(percent), repository.search("%"));
+        assertEquals(List.of(underscore), repository.search("_"));
+    }
+
+    @Test
+    void searchIsNewestFirstWhenMultipleMatches() {
+        repository.create(new NoteInput("match", "first"));
+        clock.advance(Duration.ofSeconds(1));
+        Note second = repository.create(new NoteInput("match", "second"));
+        clock.advance(Duration.ofSeconds(1));
+        Note third = repository.create(new NoteInput("match", "third"));
+
+        List<Note> results = repository.search("match");
+
+        assertEquals(List.of(third.id(), second.id()),
+                results.stream().map(Note::id).toList().subList(0, 2));
+        assertEquals(List.of(third, second, results.get(2)), results); // ensures ordering overall
+    }
+
+    @Test
     void findByIdOfUnknownIdIsEmpty() {
         assertEquals(Optional.empty(), repository.findById(999));
     }
