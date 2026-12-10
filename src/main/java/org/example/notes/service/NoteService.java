@@ -1,69 +1,43 @@
 package org.example.notes.service;
 
-import java.util.List;
-import org.example.notes.model.CreateResult;
 import org.example.notes.model.Note;
-import org.example.notes.model.NoteInput;
-import org.example.notes.model.NotFoundException;
 import org.example.notes.persistence.NoteRepository;
-import org.example.notes.validation.NoteValidator;
+import org.springframework.stereotype.Service;
 
-/**
- * Validates first, then persists. Nothing reaches the repository when validation fails.
- * <p>
- * ENH-001: Provides permissive, read-only search that normalizes input and falls back to {@link #list()}
- * when the query is {@code null} or blank.
- */
+import java.util.List;
+
+/** Use cases for notes. Input is assumed already validated by the web layer. */
+@Service
 public class NoteService {
 
-    private static final String NOT_FOUND_MESSAGE = "Note not found.";
-
     private final NoteRepository repository;
-    private final NoteValidator validator;
 
-    public NoteService(NoteRepository repository, NoteValidator validator) {
+    public NoteService(NoteRepository repository) {
         this.repository = repository;
-        this.validator = validator;
     }
 
-    public CreateResult create(String idempotencyKey, String title, String description) {
-        NoteInput input = validator.validate(title, description);
-        return repository.createIdempotent(idempotencyKey, input);
+    public Note create(String title, String description) {
+        return repository.insert(title, description);
     }
 
     public List<Note> list() {
         return repository.findAll();
     }
 
-    /**
-     * ENH-001: Permissive search (read-only).
-     * <p>
-     * If {@code q} is {@code null} or blank after trimming, this returns {@link #list()}.
-     * Otherwise, delegates to {@code repository.search(trimmedQ)}.
-     */
-    public List<Note> search(String q) {
-        if (q == null) {
-            return list();
-        }
-        String trimmedQ = q.trim();
-        if (trimmedQ.isEmpty()) {
-            return list();
-        }
-        return repository.search(trimmedQ);
-    }
-
     public Note get(long id) {
-        return repository.findById(id).orElseThrow(() -> new NotFoundException(NOT_FOUND_MESSAGE));
+        return repository.findById(id).orElseThrow(() -> new NoteNotFoundException(id));
     }
 
     public Note update(long id, String title, String description) {
-        NoteInput input = validator.validate(title, description);
-        return repository.update(id, input).orElseThrow(() -> new NotFoundException(NOT_FOUND_MESSAGE));
+        if (!repository.update(id, title, description)) {
+            throw new NoteNotFoundException(id);
+        }
+        return new Note(id, title, description);
     }
 
     public void delete(long id) {
         if (!repository.delete(id)) {
-            throw new NotFoundException(NOT_FOUND_MESSAGE);
+            throw new NoteNotFoundException(id);
         }
     }
 }

@@ -1,0 +1,123 @@
+{
+  "run_id": "20261124-191246",
+  "project": "Notes Application",
+  "current_stage": "release_package_prepared_awaiting_user_review",
+  "overall_status": "in_progress",
+  "stages": {
+    "requirements_ingest": {
+      "status": "completed",
+      "artifact": "01-source-index.md"
+    },
+    "requirements_analysis": {
+      "status": "approved",
+      "artifact": "01-requirements.md",
+      "approval_required": true,
+      "approved_by_user": true,
+      "approval_note": "Approval stated by the user in the resume instruction of 2026-11-25. No overrides of A-001..A-009 are recorded on disk; defaults treated as approved as written."
+    },
+    "architecture": {
+      "status": "completed",
+      "artifact": "03-architecture.md",
+      "iteration": 2
+    },
+    "design_review": {
+      "status": "completed",
+      "artifact": "04-design-review.md",
+      "iterations": 2,
+      "verdict": "approved with conditions"
+    },
+    "implementation_planning": {
+      "status": "approved",
+      "artifact": "05-plan.md",
+      "approval_required": true,
+      "approved_by_user": true,
+      "approval_note": "Corrected 2026-11-26 on the user's instruction. Gate 2 and Gate 2b approvals were restated by the user and recovered from the earlier conversation; the original verbatim messages were not preserved in the run files. Supporting records: 05-plan.md (lines 18, 44, 291), 03-architecture.md, 04-design-review.md section 13, 06-implementation.md. Approved Gate 2b set: H2 2.5.252 (runtime), Gson 2.15.0, JUnit Jupiter 5.14.4 (test), maven-compiler-plugin 3.15.0, maven-surefire-plugin 3.5.4, maven.compiler.release 26. No other dependency approved (Spring Boot, Javalin, Jetty, Mockito, Jackson excluded)."
+    },
+    "implementation": {
+      "status": "implemented_manual_checks_recorded_with_limitations",
+      "artifact": "06-implementation.md"
+    },
+    "code_review": {
+      "status": "completed",
+      "artifact": "07-code-review.md",
+      "iterations": 2,
+      "verdict": "approved"
+    },
+    "verification_release": {
+      "status": "verification_partially_passed_limitations_accepted",
+      "verification_status": "partially_passed",
+      "verification_artifact": "08-verification.md",
+      "pom_restoration": "2026-11-26: pom.xml found as an unapproved Spring Boot 3.5.7 configuration (java.version 21) and restored to the Gate 2b set; the found file is preserved at docs/runs/20261124-191246/evidence/pom.xml.found-2026-11-26-spring-boot-not-approved. See 08-verification.md section 12.",
+      "post_restoration_automated_results": "2026-11-26 15:17: mvn -B test exit 0, 190 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS on the restored POM. The earlier 190-test result is kept as history and is not claimed to verify the restored POM. Manual checks were not re-run after the restoration (the concurrency loop was re-run, see post_restoration_checks).",
+      "post_restoration_checks": "2026-11-26, see 08-verification.md section 13. (1) Concurrency loop on the restored POM: 10 of 10 runs exit 0, 2 tests each, 0 failures, 0 errors, 0 skipped, no 503. (2) Start check: java -cp target/classes + H2 2.5.252 + Gson 2.15.0 + error_prone_annotations 2.50.0 org.example.Main on port 18090 with a temporary DB: GET / 200, /app.js 200, /style.css 200, /api/notes 200 with []; stopped forcefully, temp dir removed. Start through the IntelliJ run configuration and serving on port 8080 NOT verified: PID 22452 (java.exe started 2026-11-26 13:59 through a spring-boot argfile, i.e. before the restoration) holds 127.0.0.1:8080 and was not touched. (3) pom.xml: 3 dependencies and 2 plugins only, no Spring, no parent. (4) Two Spring Boot build outputs left in target/ are recorded in stale_artifacts. (5) Update 2026-11-26 15:37-15:39 (08-verification.md section 13.6): PID 22452 exited and port 8080 is free (finding in (2) kept as history). org.example.Main started on the default port 8080 with the equivalent java -cp command and a temporary DB path (not the IntelliJ UI, not the default ./data/notebook): GET / 200, /app.js 200, /style.css 200, /api/notes 200 []; stopped with a Ctrl+C console event, exited within 15 s, exit code not captured, no shutdown log line, so the shutdown hook is NOT verified (row 17 stays PARTIAL). IntelliJ has no saved run configuration (defaults apply); whether its module classpath reflects the restored POM is unknown, a Maven reload in IntelliJ is recommended.",
+      "automated_results": "mvn -B test exit 0, 190 tests, 0 failures, 0 errors, 0 skipped; concurrency loop 10/10 exit 0",
+      "intellij_sync": "2026-11-26 (08-verification.md section 13.7): IntelliJ synchronized with the restored POM (incremental Maven reload logged at 15:17:41, eight seconds after the restore). Imported libraries match the approved set: h2 2.5.252, gson 2.15.0 (+ error_prone_annotations 2.50.0), JUnit Jupiter 5.14.4 and its JUnit Platform 1.14.4 transitives, language level 26; no Spring library. Maven run configurations NoteBook and NoteBook (1): user reported empty command-line and profile fields (not independently verifiable from files, not executed). IntelliJ UI start of Main and start with the default database path remain unverified.",
+      "manual_results": "TASK-020 Chrome (user-confirmed, recorded after the verifier's run, not re-run by the verifier): 15 PASS (rows 1-12, 14, 15, 16), 1 SKIPPED (row 13), 2 PARTIAL (rows 17, 18). Edge and Firefox NOT EXECUTED for rows 1-16.",
+      "outstanding": "Accepted by the user on 2026-11-26 as documented limitations without retesting: Edge and Firefox NOT EXECUTED (rows 1-16); row 13 SKIPPED (UI 409 lost-response/retry); row 17 PARTIAL (clean shutdown hook not proven); row 18 PARTIAL (H2 database lock observed, not an HTTP port conflict; developer smoke check in 06-implementation.md recorded a port-18080 BindException but was not re-run)"
+    },
+    "release_preparation": {
+      "status": "package_prepared_awaiting_user_review",
+      "prepared": "2026-11-26",
+      "artifacts": ["CHANGELOG.md", "docs/runs/20261124-191246/09-pr-package.md"],
+      "pr_package_status": "draft",
+      "verification_status_carried": "partially_passed",
+      "blockers": "B1 Gate 3 not authorized; B2 repository has no commits (no base branch or diff; remote state unknown); B3 git commit identity not configured; B4 PR scope undecided (application, SDLC documents, framework files); B5 content review before any external write (personal Confluence identifier in 01-source-index.md, evidence/ pom copy); B6 verification partially_passed, limitations to be accepted at Gate 3",
+      "note": "No git operation was performed; no commit hash, branch or PR link exists."
+    }
+  },
+  "gates": {
+    "gate_1_requirements_approved": true,
+    "gate_2_design_and_plan_approved": true,
+    "gate_2b_dependency_versions_approved": true,
+    "gate_3_github_write_authorized": false
+  },
+  "github": {
+    "account": null,
+    "repository": null,
+    "source_branch": null,
+    "target_branch": null,
+    "push_authorized": false,
+    "pr_authorized": false
+  },
+  "environment_checks": {
+    "java_runtime": "26.0.2 (JAVA_HOME C:\\Program Files\\Java\\jdk-26.0.2)",
+    "javac": "26.0.2",
+    "module_jdk_httpserver": "present",
+    "maven_on_path": false,
+    "maven_bundled_with_intellij": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.0.1\\plugins\\maven-plugin\\lib\\maven3\\bin\\mvn.cmd",
+    "h2_in_local_m2": false
+  },
+  "failures": [],
+  "decisions": [
+    "2026-11-25: User stated Gate 1 approved; resume at architecture. Scope limited to architecture, design review, planning; no code changes; no git staging/commit/push.",
+    "2026-11-25: Architecture iteration 2 and design review iteration 2 completed; 21-task plan (TASK-001..021) produced; awaiting Gate 2.",
+    "2026-11-25: User decisions at Gate 2 recorded (H2 ./data/notebook, .gitignore entries, Gson, structure, limitations L-1..L-6, TASK-002 restricted). TASK-001 and TASK-002 done. Awaiting Gate 2b version approval.",
+    "2026-11-25: User confirmed missing-field validation behaviour. Code review iteration 1: approved with conditions (C-1 update-path tests). Awaiting user direction.",
+    "2026-11-25: User approved C-1 and F-07 fixes; accepted F-02,F-03,F-04,F-06 as limitations; F-05 reported only. Code review iteration 2: approved. 190 tests passed (developer run).",
+    "2026-11-25: Verifier run (verifier-release): mvn -B test exit 0, 190 tests, 0 failures, 0 errors, 0 skipped; concurrency loop 10/10; status partially_passed; TASK-020 not executed by the verifier.",
+    "2026-11-25/26: User confirmed TASK-020 results in Chrome (rows 1-12, 14, 15, 16 PASS; row 13 SKIPPED; row 17 PARTIAL; row 18 PARTIAL after reclassification). Results were recorded after the verifier's run and not re-run by the verifier.",
+    "2026-11-26: 08-verification.md reconciled with the user-confirmed results (Sections 1, 3, 5-11 and frontmatter). Row 18 reclassified from PASS to PARTIAL: H2 database lock observed, not an HTTP port conflict. Overall status stays partially_passed.",
+    "2026-11-26: User accepted as documented limitations without retesting: Edge and Firefox NOT EXECUTED (TASK-020 rows 1-16); row 13 SKIPPED; row 17 PARTIAL; row 18 PARTIAL. Verification documentation complete; release preparation is next. No gate values changed in this reconciliation.",
+    "2026-11-26: pom.xml found to differ from the Gate 2b set (Spring Boot 3.5.7 parent and starters, java.version 21; surefire reports from 2026-11-25 17:42 show a Spring classpath). User directed restoration of the approved configuration. pom.xml restored (H2 2.5.252, Gson 2.15.0, JUnit Jupiter 5.14.4, compiler plugin 3.15.0, surefire plugin 3.5.4, release 26); no source or test changes; mvn -B test exit 0, 190 tests, 0 failures, 0 errors, 0 skipped. Startup is via org.example.Main (spring-boot:run is no longer available and was never approved).",
+    "2026-11-26: Gate 2 and Gate 2b state corrected to approved (true) using the approvals the user restated; the approval evidence was recovered from the earlier conversation and the original verbatim messages were not preserved in the run files. Gate 3 unchanged (false); no push or PR authorized.",
+    "2026-11-26: Post-restoration focused verification (08-verification.md section 13): concurrency loop 10/10 exit 0 on the restored POM; app start verified on port 18090 with a temporary DB (equivalent java -cp command); port 8080 not verified because a pre-restoration java.exe process (PID 22452, started through the Spring Boot plugin) holds it and was left untouched; restored pom.xml contains only the approved dependencies and plugins; Spring Boot jars in target/ recorded as stale_artifacts. No source, test, dependency or Gate 3 change; nothing staged, committed or pushed.",
+    "2026-11-26: Port 8080 found free (PID 22452 exited, not observed when). Startup verified on port 8080 with the equivalent java -cp command and a temporary DB (08-verification.md section 13.6): GET /, /app.js, /style.css, /api/notes all 200. Stopped with a Ctrl+C console event; shutdown hook not verified (no log line, exit code not captured). IntelliJ UI start and default-DB start not verified; Maven reload in IntelliJ recommended. No source, test, dependency, POM or Gate 3 change; nothing staged, committed or pushed.",
+    "2026-11-26: IntelliJ synchronized with the restored POM (08-verification.md section 13.7); imported dependencies match the approved set; the user reported empty command-line and profile fields in the Maven run configurations NoteBook and NoteBook (1). Verification stays partially_passed.",
+    "2026-11-26: Release preparation (stage 8) started on the user's instruction: CHANGELOG.md and docs/runs/20261124-191246/09-pr-package.md created as drafts from project evidence only. Blockers B1-B6 recorded in 09-pr-package.md section 12. No source, test, POM, gate, database or stale-artifact change; nothing staged, committed, pushed or opened."
+  ],
+  "stale_artifacts": [
+    {
+      "path": "target/NoteBook-1.0-SNAPSHOT.jar",
+      "kind": "build_output",
+      "detail": "Spring Boot repackaged executable jar (37 libraries in BOOT-INF/lib), 25,001,542 bytes, 2026-11-25 17:42:29, built from the unapproved Spring Boot pom.xml. Cannot be produced by the restored POM. Ignored by .gitignore (target/). Not deleted.",
+      "recorded": "2026-11-26"
+    },
+    {
+      "path": "target/NoteBook-1.0-SNAPSHOT.jar.original",
+      "kind": "build_output",
+      "detail": "Plain classes jar (54,785 bytes) produced by the same unapproved build. Not deleted.",
+      "recorded": "2026-11-26"
+    }
+  ],
+  "next_action": "Release package (CHANGELOG.md and 09-pr-package.md, draft) is prepared and awaits the user's review. Resolve blockers B2-B5 and give Gate 3 authorization before any Git operation; nothing is staged, committed or pushed. Earlier note: The approved POM was restored and re-tested on 2026-11-26 (190 tests, exit 0); verification is partially_passed with limitations accepted by the user on 2026-11-26. The concurrency loop was re-run on the restored POM (10/10); manual checks were not. Serving on port 8080 was verified on the restored configuration with the equivalent java command (PID 22452 has exited and the port is free); start through the IntelliJ UI and with the default database path remain unverified, and the shutdown hook is not verified. Release preparation (PR package, CHANGELOG) is the next stage; await the user's instruction to start it. No staging/commit/push without separate approval."
+}

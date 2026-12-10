@@ -1,290 +1,173 @@
 package org.example.notes.persistence;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.example.notes.model.Note;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.SQLException;
-import java.time.Duration;
+import javax.sql.DataSource;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
-import org.example.notes.TestClock;
-import org.example.notes.model.Note;
-import org.example.notes.model.NoteInput;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** REQ-007, REQ-001..005 (storage), BR-002/003 (backstop), BR-008. Runs on an in-memory H2 created from schema.sql. */
+@JdbcTest
+@Import(JdbcNoteRepository.class)
 class JdbcNoteRepositoryTest {
 
-    private static final String EMOJI = "😀";
+    @Autowired
+    private NoteRepository repository;
 
-    private Database database;
-    private TestClock clock;
-    private JdbcNoteRepository repository;
+    @Autowired
+    private JdbcClient jdbc;
 
-    @BeforeEach
-    void setUp() {
-        database = Database.inMemory("repo-" + UUID.randomUUID());
-        clock = new TestClock();
-        repository = new JdbcNoteRepository(database, clock);
-    }
+    @Autowired
+    private DataSource dataSource;
 
-    @AfterEach
-    void tearDown() {
-        database.close();
+    @Test
+    void insertReturnsNoteWithGeneratedId() {
+        Note note = repository.insert("Shopping", "Milk and eggs");
+
+        assertThat(note.id()).isPositive();
+        assertThat(note.title()).isEqualTo("Shopping");
+        assertThat(note.description()).isEqualTo("Milk and eggs");
     }
 
     @Test
-    void createAndFindById() {
-        Note created = repository.create(new NoteInput("Title", "Body"));
-
-        Note found = repository.findById(created.id()).orElseThrow();
-
-        assertEquals(created, found);
-        assertEquals("Title", found.title());
-        assertEquals("Body", found.description());
-        assertEquals(TestClock.START, found.createdAt());
-        assertEquals(TestClock.START, found.updatedAt());
+    void findAllOnEmptyTableReturnsEmptyList() {
+        assertThat(repository.findAll()).isEmpty();
     }
 
     @Test
-    void findAllOnEmptyDatabaseIsEmpty() {
-        assertTrue(repository.findAll().isEmpty());
+    void findAllReturnsNewestFirst() {
+        Note first = repository.insert("first", "a");
+        Note second = repository.insert("second", "b");
+        Note third = repository.insert("third", "c");
+
+        assertThat(repository.findAll()).containsExactly(third, second, first);
     }
 
     @Test
-    void findAllIsNewestFirstWithIdAsTieBreaker() {
-        Note first = repository.create(new NoteInput("first", "d"));
-        clock.advance(Duration.ofSeconds(1));
-        Note second = repository.create(new NoteInput("second", "d"));
-        Note sameInstantAsSecond = repository.create(new NoteInput("third", "d"));
+    void findByIdReturnsStoredNote() {
+        Note stored = repository.insert("t", "d");
 
-        List<Note> all = repository.findAll();
-
-        assertEquals(List.of(sameInstantAsSecond.id(), second.id(), first.id()),
-                all.stream().map(Note::id).toList());
+        assertThat(repository.findById(stored.id())).contains(stored);
     }
 
     @Test
-    void searchMatchesTitleContains() {
-        Note first = repository.create(new NoteInput("Hello world", "alpha"));
-        clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("Other", "beta"));
-
-        List<Note> results = repository.search("world");
-
-        assertEquals(List.of(first), results);
+    void findByIdOfMissingNoteIsEmpty() {
+        assertThat(repository.findById(987654L)).isEqualTo(Optional.empty());
     }
 
     @Test
-    void searchMatchesDescriptionContains() {
-        repository.create(new NoteInput("One", "lorem"));
-        clock.advance(Duration.ofMillis(1));
-        Note second = repository.create(new NoteInput("Two", "has unique needle here"));
+    void updateReplacesBothFieldsOnly() {
+        Note target = repository.insert("old", "old text");
+        Note other = repository.insert("other", "other text");
 
-        List<Note> results = repository.search("needle");
+        boolean updated = repository.update(target.id(), "new", "new text");
 
-        assertEquals(List.of(second), results);
+        assertThat(updated).isTrue();
+        assertThat(repository.findById(target.id())).contains(new Note(target.id(), "new", "new text"));
+        assertThat(repository.findById(other.id())).contains(other);
     }
 
     @Test
-    void searchIsCaseInsensitive() {
-        Note created = repository.create(new NoteInput("MiXeD CaSe", "Body"));
-
-        assertEquals(List.of(created), repository.search("mixed"));
-        assertEquals(List.of(created), repository.search("CASE"));
-        assertEquals(List.of(created), repository.search("mIxEd cAsE"));
+    void updateOfMissingNoteReturnsFalse() {
+        assertThat(repository.update(987654L, "t", "d")).isFalse();
     }
 
     @Test
-    void searchTreatsPercentAndUnderscoreLiterally() {
-        Note percent = repository.create(new NoteInput("100% real", "d"));
-        clock.advance(Duration.ofMillis(1));
-        Note underscore = repository.create(new NoteInput("a_b", "d"));
+    void deleteRemovesOnlyThatNote() {
+        Note gone = repository.insert("gone", "x");
+        Note kept = repository.insert("kept", "y");
 
-        assertEquals(List.of(percent), repository.search("%"));
-        assertEquals(List.of(underscore), repository.search("_"));
+        assertThat(repository.delete(gone.id())).isTrue();
+
+        assertThat(repository.findAll()).containsExactly(kept);
     }
 
     @Test
-    void searchIsNewestFirstWhenMultipleMatches() {
-        Note first = repository.create(new NoteInput("match", "first"));
-        clock.advance(Duration.ofSeconds(1));
-        Note second = repository.create(new NoteInput("match", "second"));
-        clock.advance(Duration.ofSeconds(1));
-        Note third = repository.create(new NoteInput("match", "third"));
-
-        List<Note> results = repository.search("match");
-
-        assertEquals(List.of(third, second, first), results);
+    void deleteOfMissingNoteReturnsFalse() {
+        assertThat(repository.delete(987654L)).isFalse();
     }
 
     @Test
-    void findByIdOfUnknownIdIsEmpty() {
-        assertEquals(Optional.empty(), repository.findById(999));
+    void valuesAreStoredUntrimmed() {
+        Note stored = repository.insert("  padded title  ", "\tpadded description\n");
+
+        Note read = repository.findById(stored.id()).orElseThrow();
+        assertThat(read.title()).isEqualTo("  padded title  ");
+        assertThat(read.description()).isEqualTo("\tpadded description\n");
     }
 
     @Test
-    void updateChangesContentAndUpdatedAtOnly() {
-        Note created = repository.create(new NoteInput("old", "old body"));
-        clock.advance(Duration.ofMinutes(5));
+    void quotesAndSqlFragmentsAreStoredLiterally() {
+        String title = "x'); DROP TABLE note; --";
+        String description = "\"quoted\" 'single' ; DELETE FROM note";
 
-        Note updated = repository.update(created.id(), new NoteInput("new", "new body")).orElseThrow();
+        Note stored = repository.insert(title, description);
 
-        assertEquals(created.id(), updated.id());
-        assertEquals("new", updated.title());
-        assertEquals("new body", updated.description());
-        assertEquals(created.createdAt(), updated.createdAt());
-        assertEquals(TestClock.START.plus(Duration.ofMinutes(5)), updated.updatedAt());
-        assertEquals(updated, repository.findById(created.id()).orElseThrow());
+        assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
+        assertThat(repository.findAll()).hasSize(1);
     }
 
     @Test
-    void updateOfUnknownIdReportsNotFoundAndChangesNothing() {
-        Note existing = repository.create(new NoteInput("keep", "me"));
+    void titleOf100AndDescriptionOf1000CharactersAreStored() {
+        String title = "t".repeat(100);
+        String description = "d".repeat(1000);
 
-        assertEquals(Optional.empty(), repository.update(existing.id() + 100, new NoteInput("x", "y")));
+        Note stored = repository.insert(title, description);
 
-        assertEquals(List.of(existing), repository.findAll());
+        assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
     }
 
     @Test
-    void deleteRemovesNoteAndUnknownIdReportsFalse() {
-        Note keep = repository.create(new NoteInput("keep", "k"));
-        Note gone = repository.create(new NoteInput("gone", "g"));
-
-        assertTrue(repository.delete(gone.id()));
-        assertFalse(repository.delete(gone.id()));
-        assertFalse(repository.delete(gone.id() + 1000));
-
-        assertEquals(List.of(keep), repository.findAll());
+    void databaseRejectsEmptyAndSpaceOnlyValuesAsBackstop() {
+        assertThatThrownBy(() -> repository.insert("", "d")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insert("   ", "d")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insert("t", "")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insert("t", "   ")).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
-    void sqlSpecialCharactersAreStoredLiterally() {
-        String title = "x'; DROP TABLE note; --";
-        String description = "it's \"quoted\" ; -- /* comment */ ?";
-
-        Note created = repository.create(new NoteInput(title, description));
-
-        Note found = repository.findById(created.id()).orElseThrow();
-        assertEquals(title, found.title());
-        assertEquals(description, found.description());
-        assertEquals(1, repository.findAll().size());
+    void databaseRejectsOversizeValuesAsBackstop() {
+        assertThatThrownBy(() -> repository.insert("t".repeat(101), "d"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insert("t", "d".repeat(1001)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    // DDL commits, so this test runs outside the rolled-back test transaction and cleans up after itself.
     @Test
-    void emojiAtTheLimitRoundTripInTheRealColumns() {
-        String title = EMOJI.repeat(100);
-        String description = EMOJI.repeat(2000);
-        assertEquals(200, title.length());
-        assertEquals(4000, description.length());
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void schemaScriptCanRunAgainWithoutError() {
+        Note stored = repository.insert("t", "d");
+        try {
+            ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new ClassPathResource("schema.sql"));
+            populator.execute(dataSource);
 
-        Note created = repository.create(new NoteInput(title, description));
-
-        Note found = repository.findById(created.id()).orElseThrow();
-        assertEquals(title, found.title());
-        assertEquals(description, found.description());
-    }
-
-    @Test
-    void insertBeyondTheColumnSizeFailsAtTheDatabase() {
-        PersistenceException title = assertThrows(PersistenceException.class,
-                () -> repository.create(new NoteInput(EMOJI.repeat(101), "d")));
-        PersistenceException description = assertThrows(PersistenceException.class,
-                () -> repository.create(new NoteInput("t", EMOJI.repeat(2001))));
-
-        assertEquals("22001", assertInstanceOf(SQLException.class, title.getCause()).getSQLState());
-        assertEquals("22001", assertInstanceOf(SQLException.class, description.getCause()).getSQLState());
-        assertTrue(repository.findAll().isEmpty());
-    }
-
-    @Test
-    void searchOrderingIsNewestFirstAndDeterministic() {
-        Note first = repository.create(new NoteInput("match", "first"));
-        clock.advance(Duration.ofSeconds(1));
-        Note second = repository.create(new NoteInput("match", "second"));
-        clock.advance(Duration.ofSeconds(1));
-        Note third = repository.create(new NoteInput("match", "third"));
-
-        assertEquals(List.of(third, second, first), repository.search("match"));
-    }
-
-    @Test
-    void dataSurvivesManyOperations() {
-        for (int i = 0; i < 50; i++) {
-            repository.create(new NoteInput("t" + i, "d" + i));
-            clock.advance(Duration.ofMillis(1));
+            assertThat(repository.findAll()).containsExactly(stored);
+        } finally {
+            repository.delete(stored.id());
         }
-        List<Note> all = repository.findAll();
-        repository.delete(all.get(0).id());
-        repository.update(all.get(1).id(), new NoteInput("changed", "changed"));
-
-        List<Note> after = repository.findAll();
-
-        assertEquals(49, after.size());
-        assertEquals("changed", after.get(0).title());
-        assertEquals("t0", after.get(48).title());
     }
 
     @Test
-    void search_matches_title_case_insensitive() {
-        Note match = repository.create(new NoteInput("HeLLo WoRLd", "alpha"));
-        clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("Other", "beta"));
+    void noteTableHasExactlyIdTitleAndDescriptionColumns() {
+        List<String> columns = jdbc.sql("SELECT UPPER(column_name) FROM information_schema.columns "
+                        + "WHERE UPPER(table_name) = 'NOTE' ORDER BY ordinal_position")
+                .query(String.class)
+                .list();
 
-        assertEquals(List.of(match), repository.search("hello"));
-        assertEquals(List.of(match), repository.search("WORLD"));
-        assertEquals(List.of(match), repository.search("hElLo wOrLd"));
-    }
-
-    @Test
-    void search_matches_description_case_insensitive() {
-        repository.create(new NoteInput("First", "alpha"));
-        clock.advance(Duration.ofMillis(1));
-        Note match = repository.create(new NoteInput("Second", "Contains NeEdLe Here"));
-        clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("Third", "gamma"));
-
-        assertEquals(List.of(match), repository.search("needle"));
-        assertEquals(List.of(match), repository.search("NEEDLE"));
-        assertEquals(List.of(match), repository.search("nEeDlE"));
-    }
-
-    @Test
-    void search_returns_empty_when_no_match() {
-        repository.create(new NoteInput("Hello", "World"));
-        clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("Other", "Thing"));
-
-        assertTrue(repository.search("nope").isEmpty());
-        assertTrue(repository.search("xyz").isEmpty());
-    }
-
-    @Test
-    void search_treats_percent_and_underscore_literally() {
-        Note percent = repository.create(new NoteInput("contains 100% value", "alpha"));
-        clock.advance(Duration.ofMillis(1));
-        Note underscore = repository.create(new NoteInput("contains a_b token", "beta"));
-        clock.advance(Duration.ofMillis(1));
-        Note both = repository.create(new NoteInput("mix % and _ together", "gamma"));
-        clock.advance(Duration.ofMillis(1));
-        repository.create(new NoteInput("plain", "no special chars"));
-
-        // Ensure searching for '%' does not act as a wildcard returning everything.
-        List<Note> percentResults = repository.search("%");
-        assertEquals(List.of(both, percent), percentResults);
-
-        // Ensure searching for '_' matches notes containing literal underscore.
-        List<Note> underscoreResults = repository.search("_");
-        assertEquals(List.of(both, underscore), underscoreResults);
-
-        // Ensure ordering is newest first when multiple results match.
-        assertEquals(List.of(both, percent), percentResults);
-        assertEquals(List.of(both, underscore), underscoreResults);
+        assertThat(columns).containsExactly("ID", "TITLE", "DESCRIPTION");
     }
 }

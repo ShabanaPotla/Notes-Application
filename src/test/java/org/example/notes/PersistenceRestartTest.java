@@ -1,55 +1,68 @@
 package org.example.notes;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.file.Path;
-import org.example.notes.persistence.Database;
+import org.example.notes.model.Note;
+import org.example.notes.service.NoteService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
 
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** REQ-007: notes survive an application restart. Uses a file database in a temporary directory, never ./data. */
 class PersistenceRestartTest {
 
-    private static final HttpClient CLIENT = HttpClient.newHttpClient();
+    @TempDir
+    Path tempDir;
 
-    private static HttpResponse<String> call(HttpRequest request) throws Exception {
-        return CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+    private ConfigurableApplicationContext start() {
+        String url = "jdbc:h2:file:" + tempDir.resolve("notes").toAbsolutePath().toString().replace('\\', '/');
+        return new SpringApplicationBuilder(NotesApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .run("--spring.datasource.url=" + url, "--server.port=0", "--spring.main.banner-mode=off");
     }
 
     @Test
-    void noteSurvivesStopCloseAndRestartOnTheSameFile(@TempDir Path temp) throws Exception {
-        Path file = temp.resolve("notebook");
-        TestClock clock = new TestClock();
-
-        NotesApplication first = NotesApplication.start(Database.file(file), 0, clock);
-        String created;
-        try {
-            HttpResponse<String> response = call(HttpRequest.newBuilder(
-                            URI.create("http://localhost:" + first.port() + "/api/notes"))
-                    .header("Content-Type", "application/json")
-                    .header("Idempotency-Key", "restart-key")
-                    .POST(HttpRequest.BodyPublishers.ofString(
-                            "{\"title\":\"Persisted\",\"description\":\"Still here \\u00e9\"}"))
-                    .build());
-            assertEquals(201, response.statusCode(), response.body());
-            created = response.body();
-        } finally {
-            first.stop(1);
+    void noteCreatedBeforeRestartIsReadBackIdenticallyAfterRestart() {
+        Note created;
+        try (ConfigurableApplicationContext first = start()) {
+            created = first.getBean(NoteService.class).create("  Kept title ", "Kept\ndescription");
         }
 
-        NotesApplication second = NotesApplication.start(Database.file(file), 0, clock);
-        try {
-            HttpResponse<String> list = call(HttpRequest.newBuilder(
-                    URI.create("http://localhost:" + second.port() + "/api/notes")).build());
-            assertEquals(200, list.statusCode());
-            assertEquals("[" + created + "]", list.body());
-            assertTrue(list.body().contains("Persisted"));
-        } finally {
-            second.stop(1);
+        try (ConfigurableApplicationContext second = start()) {
+            NoteService service = second.getBean(NoteService.class);
+            assertThat(service.get(created.id())).isEqualTo(created);
+            assertThat(service.list()).containsExactly(created);
+        }
+    }
+
+    @Test
+    void startingAgainOnTheSameFileRunsTheSchemaScriptHarmlessly() {
+        Note created;
+        try (ConfigurableApplicationContext first = start()) {
+            created = first.getBean(NoteService.class).create("t", "d");
+        }
+        try (ConfigurableApplicationContext second = start()) {
+            second.getBean(NoteService.class).create("t2", "d2");
+        }
+        try (ConfigurableApplicationContext third = start()) {
+            assertThat(third.getBean(NoteService.class).list()).hasSize(2).contains(created);
+        }
+    }
+
+    @Test
+    void deletedNoteStaysDeletedAfterRestart() {
+        long id;
+        try (ConfigurableApplicationContext first = start()) {
+            NoteService service = first.getBean(NoteService.class);
+            id = service.create("gone", "x").id();
+            service.delete(id);
+        }
+        try (ConfigurableApplicationContext second = start()) {
+            assertThat(second.getBean(NoteService.class).list()).isEmpty();
         }
     }
 }

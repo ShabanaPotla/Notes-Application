@@ -4,61 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notes</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="page-header">
+  <main>
     <h1>Notes</h1>
-  </header>
 
-  <main class="layout">
-    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+    <div id="alert" class="alert" role="alert" hidden></div>
 
-    <section class="panel" aria-labelledby="form-heading">
+    <form id="note-form" novalidate>
       <h2 id="form-heading">New note</h2>
-      <form id="note-form" novalidate>
-        <div class="field">
-          <label for="title">Title</label>
-          <input id="title" name="title" type="text" autocomplete="off" aria-describedby="title-error">
-          <p id="title-error" class="field-error" hidden></p>
-        </div>
-        <div class="field">
-          <label for="description">Description</label>
-          <textarea id="description" name="description" rows="6" aria-describedby="description-error"></textarea>
-          <p id="description-error" class="field-error" hidden></p>
-        </div>
-        <div class="actions">
-          <button id="submit-button" type="submit">Create note</button>
-          <button id="cancel-button" type="button" hidden>Cancel</button>
-        </div>
-      </form>
-    </section>
-
-    <section id="detail" class="panel" aria-labelledby="detail-title" hidden>
-      <h2 id="detail-title"></h2>
-      <p id="detail-description" class="note-text"></p>
-      <p id="detail-times" class="meta"></p>
+      <label for="title">Title</label>
+      <input id="title" name="title" type="text" maxlength="100" autocomplete="off">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="4" maxlength="1000"></textarea>
       <div class="actions">
-        <button id="detail-edit" type="button">Edit</button>
-        <button id="detail-delete" type="button" class="danger">Delete</button>
-        <button id="detail-close" type="button">Close</button>
+        <button id="save" type="submit">Save</button>
+        <button id="cancel" type="button">Cancel</button>
       </div>
+    </form>
+
+    <section id="detail" class="detail" aria-label="Note details" hidden>
+      <h2>Note details</h2>
+      <h3 id="detail-title"></h3>
+      <p id="detail-description"></p>
+      <button id="detail-close" type="button">Close</button>
     </section>
 
-    <section class="panel" aria-labelledby="list-heading">
-      <h2 id="list-heading">Your notes</h2>
-
-      <div class="actions" role="search" aria-label="Search notes">
-        <label for="search-q">Search</label>
-        <input id="search-q" name="q" type="search" autocomplete="off">
-        <button id="search-clear" type="button" hidden>Clear</button>
-      </div>
-
-      <p id="empty-message" class="meta" hidden>You have no notes yet. Create your first note above.</p>
-      <p id="empty-search-message" class="meta" hidden>No matching notes.</p>
-      <ul id="notes" class="note-list"></ul>
+    <section aria-label="Your notes">
+      <h2>Your notes</h2>
+      <p id="empty-state" class="empty" hidden>No notes yet. Create your first note.</p>
+      <ul id="notes" class="notes"></ul>
     </section>
   </main>
+  <script src="/app.js"></script>
 </body>
 </html>
