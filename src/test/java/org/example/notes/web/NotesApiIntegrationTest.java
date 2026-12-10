@@ -88,6 +88,64 @@ class NotesApiIntegrationTest {
     }
 
     @Test
+    void searchFiltersByTitleOrDescriptionCaseInsensitive() throws IOException {
+        long a = createOk("Alpha", "first note").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long b = createOk("Beta", "Contains KEYWORD here").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long c = createOk("Gamma keyword", "third").id();
+
+        TestApp.Response response = app.get("/api/notes?q=keyword");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+
+        assertTrue(body.contains("\"id\":" + b), body);
+        assertTrue(body.contains("\"id\":" + c), body);
+        assertFalse(body.contains("\"id\":" + a), body);
+        assertEquals(2, body.split("\"id\":", -1).length - 1, body);
+    }
+
+    @Test
+    void missingOrBlankQBehavesLikeList() throws IOException {
+        long a = createOk("one", "d").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long b = createOk("two", "d").id();
+
+        String listBody = app.get("/api/notes").body();
+
+        assertEquals(listBody, app.get("/api/notes?").body());
+        assertEquals(listBody, app.get("/api/notes?q=").body());
+        assertEquals(listBody, app.get("/api/notes?q=   ").body());
+        assertTrue(listBody.contains("\"id\":" + a), listBody);
+        assertTrue(listBody.contains("\"id\":" + b), listBody);
+    }
+
+    @Test
+    void urlEncodedQWorks() throws IOException {
+        long withPercent = createOk("100% real", "d").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long other = createOk("plain", "d").id();
+
+        TestApp.Response response = app.get("/api/notes?q=%25");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + withPercent), body);
+        assertFalse(body.contains("\"id\":" + other), body);
+        assertEquals(1, body.split("\"id\":", -1).length - 1, body);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/notes?q=%E0%A4", "/api/notes?=x", "/api/notes?&&"})
+    void malformedQueryStringIs400MalformedRequest(String path) throws IOException {
+        TestApp.Response response = app.get(path);
+
+        assertEquals(400, response.status(), path);
+        assertTrue(response.body().contains("MALFORMED_REQUEST"), response.body());
+    }
+
+    @Test
     void listIsNewestFirst() throws IOException {
         long first = createOk("first", "d").id();
         app.clock.advance(Duration.ofSeconds(1));
