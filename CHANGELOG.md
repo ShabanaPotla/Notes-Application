@@ -2,9 +2,36 @@
 
 All notable changes to the Notes Application are recorded here.
 
-## [Unreleased] - prepared 2026-11-26 (project version 1.0-SNAPSHOT)
+## [Unreleased] - Spring Boot rebuild, run 20261210-140013 (project version 1.0-SNAPSHOT)
 
-First change set. Nothing has been released, tagged or published.
+Nothing has been released, tagged or published. The earlier JDK-server build described in the next section is replaced by this one.
+
+### Changed
+
+- The application is rebuilt on Spring Boot 4.2.0 (Spring MVC, Bean Validation, `JdbcClient`) in layers: controller, service, repository. The previous implementation (JDK `HttpServer`, idempotency keys, timestamps, conflict and busy handling) and its 17 test classes are removed; it stays in git history (commit 2b63583).
+- `pom.xml`: `spring-boot-starter-parent` 4.2.0 as parent; starters `webmvc`, `validation`, `jdbc` and test starters `webmvc-test`, `jdbc-test`; `spring-boot-maven-plugin` declared; explicit `junit-jupiter` 5.14.4 removed (JUnit 6.1.3 comes with Spring Boot); the explicit compiler 3.15.0 and surefire 3.5.4 versions removed in favour of the parent-managed ones; Java release stays 26; H2 stays 2.5.252.
+- Validation rules: description limit is now 1000 characters (was 2000); length is counted in UTF-16 code units (an emoji counts as 2); values are stored untrimmed; blank detection also rejects non-breaking-space-only and other Unicode space-only values. JSON numbers and booleans are rejected for title and description.
+- A note now has only `id`, `title` and `description`. The `created_at` and `updated_at` fields, the `Idempotency-Key` header and the 409 response are gone.
+- Every error uses one JSON shape (`status`, `error`, `message`, `fieldErrors`). A wrong `Content-Type` returns 400 (not 415).
+- Run with `mvn spring-boot:run` or `java -jar target/NoteBook-1.0-SNAPSHOT.jar`; port and database use the standard Spring properties `server.port` and `spring.datasource.url`. The old `notebook.port` and `notebook.db.path` properties no longer exist.
+- The database file is now `./data/notes-v2`. The old `./data/notebook` is not read, migrated or modified; notes saved by the previous build are not shown.
+
+### Added
+
+- `LocalRequestFilter`: accepts only the Host names `127.0.0.1` and `localhost` (list configurable through `notes.allowed-hosts`) on the real server port, rejects a foreign `Origin` on writes with a 400 `ApiError`, and sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff` and (for `/api/**`) `Cache-Control: no-store`. Opening the page through another host name or a reverse proxy now returns 400.
+- `favicon.svg`, so browsers that ask for a favicon do not get a 404 (which shows up as a console error).
+- Tests: 240 automated tests (unit, repository, validation, web slice, filter, strict JSON, integration, restart, timing, guards, and 56 Playwright browser tests in headless Chromium, Firefox, Edge and Chrome); `scripts/smoke-test.ps1` for the packaging and run check.
+- Test dependency: Playwright for Java 1.65.1 (test scope). The first test run downloads Playwright's Chromium and Firefox.
+
+### Notes
+
+- Gson 2.15.0 is still declared but unused (Jackson 3 is the JSON mapper). It is a removal candidate.
+- Spring Boot 4.2.0 on JDK 26: official support is not confirmed by the Spring project; the build, the tests and the packaged run were verified on JDK 26.0.2. Mockito prints a warning that dynamic agent loading will be disallowed in a future JDK release.
+- The Chromium and Firefox used by the tests are Playwright builds, not the branded latest stable Chrome and Firefox.
+
+## [Previous build] - prepared 2026-11-26 (JDK HttpServer implementation, replaced by the section above)
+
+First change set of the earlier build. Nothing was released, tagged or published.
 
 **Verification status: PARTIALLY_PASSED.** The automated Maven test suite passes (190 tests), but some manual and cross-browser checks are incomplete. See "Verification status" below; this change set must not be described as fully verified.
 

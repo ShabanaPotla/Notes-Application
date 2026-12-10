@@ -1,196 +1,188 @@
 ---
-run_id: "20261201-133702"
+run_id: "20261210-140013"
 stage: requirements-analysis
 agent: requirements-analyst
-status: submitted
+status: approved
+approved_date: "2026-12-10"
+approved_by: "user (direct)"
 inputs:
-  - docs/runs/20261201-133702/01-source-index.md
-iteration: 1
-created: "2026-12-01"
+  - docs/runs/20261210-140013/01-source-index.md
+iteration: 2
+created: "2026-12-10"
 ---
+
+Replaces the prior version of this file from run 20261201-133702 (preserved in git history). Run artifact: `docs/runs/20261210-140013/01-requirements.md`.
 
 # Requirements: Notes Application
 
-Status: submitted, awaiting Gate 1 human approval. NOT approved.
+Status: approved on 2026-12-10 by user (direct), Gate 1. Approval is recorded in `state.json` under `approvals.gate1_note`.
+
+Source for every item: Confluence page "Notes Application" (ID 4194305, v4), referred to below as SRC, plus the user answers given at Gate 1 (referred to as ANS-Q-nnn / ANS-A-nnn). Nothing in this document comes from elsewhere. REQ IDs are unchanged from iteration 1. See `02-analysis.md` for the reasoning.
 
 ## 1. Project Overview
 
-A lightweight, single-user, local, web-based CRUD application for notes. A note has a title and a description. The user can create, list, view, update and delete notes. Input is validated and notes are persisted in an H2 database. Source: personal Confluence parent page "Notes Application" (4194305, v4) and user stories US-001 to US-005 (read-only, see `01-source-index.md`). Findings about the existing repository are in `02-analysis.md`; the repository already contains an implementation (commit `2b63583`), and the purpose of this run is an open question (Q-012).
+A lightweight, web-based, single-user application for creating, viewing, updating and deleting personal notes, with a simple interface, input validation and persistent storage in H2 (SRC: Project Description, Project Objectives, Expected Outcome). This run is a new build. The whole "Notes Application" page is in scope (ANS-Q-001). The application is a Spring Boot application (ANS-Q-010, CON-008).
 
 ## 2. Scope
 
-- Create a note (title and description).
-- View all notes and view one note in full.
-- Update a note.
-- Delete a note with confirmation.
-- Validate mandatory fields.
-- Persist notes in H2.
+In scope: the seven functional scope items on the source page (REQ-001 to REQ-007) and the six non-functional items (REQ-008 to REQ-013), within the constraints in section 8. The whole "Notes Application" page is the scope for this run; no specific user story or ENH-xxx is selected (ANS-Q-001, ANS-Q-009).
 
 ## 3. Out of Scope
 
-From the parent page constraints: authentication and registration, note sharing, file or image attachments, cloud synchronization, multi-user use, non-local deployment. Search, tags, pagination and export are not in the source and are out of scope unless the user adds them.
+Stated on the source page (SRC: Project Constraints):
+- User authentication or registration
+- Note sharing
+- File or image attachments
+- Cloud synchronization
+- Multi-user use
+
+Also out of scope (ANS-Q-008): additional note attributes such as created or updated timestamps.
+
+Any enhancement (ENH-xxx) and any feature not listed in section 5 is not in this document.
 
 ## 4. User Roles
 
-One role: a single local user with full access to all notes. No login, no other roles (REQ-026).
+- User: a single local user who manages their own notes (SRC: Project Constraints, "single-user local application"). No other roles exist and there is no authentication.
 
 ## 5. Functional Requirements
 
-Priority is the source story priority. A-xxx references are in section 11 and are unconfirmed.
-
-| ID | Requirement | Priority | Acceptance Criteria (test conditions) |
-|---|---|---|---|
-| REQ-001 | The user shall be able to create a note by entering a title and a description and submitting them. | High | Create option is available; title and description inputs exist; valid input results in a stored note. |
-| REQ-002 | After a note is created, the system shall show a success message and the new note shall appear in the notes list. | High | Success message shown after valid create; new note listed without manual database action. |
-| REQ-003 | Repeated submission of the same create request shall not create duplicate records. "Duplicate" means the same request submitted repeatedly (A-005, unconfirmed). | High | Submitting the same create request twice (for example double-click or retry) results in exactly one stored note. |
-| REQ-004 | The system shall display all saved notes, retrieved from H2, in an organized format, each showing its title. | High | With N saved notes the list shows N entries, each with its title; data comes from the database. |
-| REQ-005 | When no notes exist, the system shall show a message saying there are no notes. | High | With an empty store the list area shows the message instead of entries. |
-| REQ-006 | The user shall be able to select a note from the list to view its complete details (title and description). | High | Selecting a note shows its full title and description. Screen or panel is a design choice (Q-011). |
-| REQ-007 | After a note is created, updated or deleted, the list and any detail display shall show the current stored information. | High | After each modification the displayed data matches stored data. |
-| REQ-008 | The user shall be able to edit a note: an Edit option exists, the existing title and description are displayed, and both can be modified. | High | Edit shows pre-filled current values; both fields editable. |
-| REQ-009 | On valid update, the system shall save the changes in the database and show a success message. | High | After valid update, stored values equal submitted values and a success message is shown. |
-| REQ-010 | If the note to update does not exist, the system shall show an appropriate error and make no change. Wording is open (A-007). | High | Updating a nonexistent note id yields an error message and no stored data change. |
-| REQ-011 | The user shall be able to delete a note: a Delete option exists and the system shall request confirmation before deleting. On cancel the note is unchanged. | Medium | Delete asks for confirmation; cancel leaves the note stored and listed. |
-| REQ-012 | On confirmed deletion, the system shall remove the record from H2, show a success message, and the note shall no longer appear in the list. | Medium | After confirm: record absent from H2, success message shown, note not listed. |
-| REQ-013 | Deleting a nonexistent note shall be handled with an appropriate error and without a crash, consistent with REQ-010 (A-007). | Medium | Deleting a nonexistent id yields an error message, no data change, application keeps running. |
-| REQ-014 | Title and description are mandatory. The system shall reject empty and whitespace-only values for both fields on create and on update. | High | Empty and whitespace-only title and description are each rejected on create and on update. |
-| REQ-015 | When validation fails, the system shall show a validation message identifying each missing or invalid field. | High | Each failed field has a visible message. |
-| REQ-016 | Invalid notes shall not be saved, and an invalid update shall not overwrite the existing valid stored information. | High | After a rejected create the store is unchanged; after a rejected update the stored note equals its prior value. |
-| REQ-017 | After a validation failure, the user shall be able to correct the input and resubmit. | High | After rejection the entered values remain editable and a corrected resubmission succeeds. |
-| REQ-018 | Notes shall be persisted in an H2 database; create, read, update and delete shall act on H2. File-based persistence is a default assumption (A-004). | High | A created note is retrievable from H2; update and delete are reflected in H2; under A-004 data survives application restart. |
-
-Consolidated duplicates: validation (US-001 AC4, US-003 AC5, US-005 AC1-3) is REQ-014; no-overwrite (US-003 AC10, US-005 AC5-6) is REQ-016; list refresh (US-002 AC7, US-003 AC8, US-004 AC6) is REQ-007.
+| ID | Requirement | Source |
+|----|-------------|--------|
+| REQ-001 | The system shall allow the user to create a new note consisting of a title and a description. Both fields are mandatory (BR-001). | SRC: Functional Scope 1; ANS-Q-002 |
+| REQ-002 | The system shall allow the user to view all available (saved) notes. When there are no notes, the system shall display an empty-state message (BR-005). | SRC: Functional Scope 2; Objectives; ANS-Q-007 |
+| REQ-003 | The system shall allow the user to view the details of an individual note (title and description). | SRC: Functional Scope 3 |
+| REQ-004 | The system shall allow the user to update an existing note. The same validation as REQ-006 applies. | SRC: Functional Scope 4; Objectives |
+| REQ-005 | The system shall allow the user to delete an existing note. The user shall be asked to confirm before the deletion is carried out (BR-006). | SRC: Functional Scope 5; Objectives; ANS-Q-004 |
+| REQ-006 | The system shall validate title and description before a note is created or updated, per BR-001 to BR-003. Invalid input shall be rejected with HTTP 400 and a clear message identifying the invalid field, and the note shall not be stored or changed. | SRC: Functional Scope 6; Objectives; ANS-Q-002, ANS-Q-003 |
+| REQ-007 | The system shall persist note information in an H2 database so that saved notes are retained. | SRC: Functional Scope 7; Objectives; Technology Stack |
 
 ## 6. Non-Functional Requirements
 
-| ID | Requirement | Measurement / Acceptance Criteria |
-|---|---|---|
-| REQ-019 | Usability: the user interface shall be simple and user-friendly (source wording). | Source gives no measure. PROPOSED, unconfirmed: create, list, view, edit and delete are all reachable from the UI in a modern browser without documentation. Q-009. |
-| REQ-020 | Performance: common operations shall complete within 2 seconds under normal local usage. | Each of create, list, view, update, delete completes in under 2 seconds locally. Dataset size undefined (Q-009). |
-| REQ-021 | Reliability: the application shall handle invalid input (including nonexistent ids and malformed requests) without crashing. | Invalid-input tests return an error message and the application serves later requests. |
-| REQ-022 | Maintainability: the code shall follow modular practices. | Source gives no measure. Evidence: separated responsibilities (UI, request handling, validation, persistence) shown in architecture and code review. |
-| REQ-023 | Data integrity: unintended modification or deletion of notes shall be prevented. | Delete requires confirmation (REQ-011); invalid updates do not overwrite data (REQ-016). Further measures undefined (Q-010). |
-| REQ-024 | Compatibility: the application shall support modern desktop web browsers. | Browsers undefined. Assumption A-009: current stable Chrome, Edge, Firefox (unconfirmed). |
-| REQ-025 | Testability (project rule, not a Confluence source): automated tests shall be deterministic and cover normal behaviour, invalid input, missing fields and Not Found scenarios. | Test suite runs with Maven; results recorded from actual runs. Framework per A-008. |
+| ID | Category | Requirement | Source |
+|----|----------|-------------|--------|
+| REQ-008 | Usability | The interface shall be simple and user-friendly. No measurable criterion is given; it is reviewed qualitatively (see section 10). | SRC: NFR |
+| REQ-009 | Performance | Common operations (create, list, view, update, delete; A-004) shall complete within 2 seconds under normal local usage. | SRC: NFR |
+| REQ-010 | Reliability | The system shall handle invalid inputs without crashing. Invalid input returns HTTP 400 (REQ-006); a reference to a note that does not exist returns HTTP 404 (BR-007). | SRC: NFR; ANS-Q-003, ANS-Q-007 |
+| REQ-011 | Maintainability | The code shall follow modular coding practices. No measurable criterion is given; it is reviewed qualitatively at code review. | SRC: NFR |
+| REQ-012 | Data integrity | The system shall prevent unintended modification or deletion of notes. The mechanism is the delete confirmation (REQ-005, BR-006), and a note changes only through an explicit update or delete action. "Unintended" means accidental or invalid operations, not malicious actors (A-005). | SRC: NFR; ANS-Q-004, ANS-A-005 |
+| REQ-013 | Compatibility | The application shall work in the latest stable versions of Google Chrome, Microsoft Edge and Mozilla Firefox on desktop. | SRC: NFR; ANS-Q-005 |
 
 ## 7. Business Rules
 
-- BR-1: Title and description are mandatory and must contain at least one non-whitespace character (REQ-014).
-- BR-2: An invalid create or update never changes stored data (REQ-016).
-- BR-3: Deletion requires explicit user confirmation (REQ-011).
-- BR-4: The same create request submitted repeatedly yields one record (REQ-003).
-- Length limits are NOT a source business rule (A-001).
+All rules below come from user answers at Gate 1.
+
+| ID | Rule | Source |
+|----|------|--------|
+| BR-001 | Title and description are both mandatory. | ANS-Q-002 |
+| BR-002 | Neither title nor description may be blank or whitespace-only. | ANS-Q-003 |
+| BR-003 | Title length is at most 100 characters. Description length is at most 1000 characters. | ANS-Q-003 |
+| BR-004 | Invalid input returns HTTP 400 with a clear message. | ANS-Q-003 |
+| BR-005 | When no notes exist, the list view shows an empty-state message. | ANS-Q-007 (default approved) |
+| BR-006 | Deleting a note requires user confirmation. | ANS-Q-004 (default approved) |
+| BR-007 | Viewing, updating or deleting a note that does not exist returns HTTP 404. | ANS-Q-007 (default approved) |
+| BR-008 | A note has only a title and a description. No timestamps or other attributes. | ANS-Q-008 (default approved), ANS-A-002 |
 
 ## 8. Constraints
 
 | ID | Constraint | Source |
-|---|---|---|
-| REQ-026 | Single-user, local application. No authentication or registration, no sharing, no attachments, no cloud sync. Runs in a local development environment. | Parent, Project Constraints |
-| REQ-027 | Technology: frontend HTML/CSS/JavaScript; backend Java; database H2; build Maven; IDE IntelliJ IDEA; version control Git and GitHub. | Parent, Technology Stack |
-| REQ-028 | The existing pom.xml (Java release 26) and project structure shall not be changed without human approval. Adding or changing dependencies requires approval. The pom.xml now declares H2, Gson and JUnit Jupiter. | CLAUDE.md; java-testing rules; pom.xml inspected 2026-12-01 |
+|----|-----------|--------|
+| CON-001 | Single-user, local application. | SRC: Project Constraints |
+| CON-002 | No authentication or registration. | SRC: Project Constraints |
+| CON-003 | No note sharing. | SRC: Project Constraints |
+| CON-004 | No file or image attachments. | SRC: Project Constraints |
+| CON-005 | No cloud synchronization. | SRC: Project Constraints |
+| CON-006 | Initially runs in a local development environment. | SRC: Project Constraints |
+| CON-007 | Technology stack: frontend HTML, CSS, JavaScript; backend Java; database H2; build Apache Maven; IDE IntelliJ IDEA; version control Git and GitHub. Keep the existing `pom.xml` Java release (26) and the existing H2, JUnit and Gson versions. Dependency or structure changes other than CON-008 need further human approval (project rule). **Update 2026-12-10 (user decision, typed in the main session after design review 1: "boot 4, yes, update the code if required, keep all automation test no manual"):** Spring Boot 4.x with Boot-managed versions, including JUnit 6, replaces the "keep the existing JUnit version" part of this constraint. The Java release (26), H2 and Gson versions are kept. No manual tests. | SRC: Technology Stack; CLAUDE.md; ANS-Q-010 |
+| CON-008 | Human-approved: the application is a Spring Boot application, and Spring Boot dependencies may be added to `pom.xml`. The Java release is not changed. The architect must verify that the chosen Spring Boot version supports Java 26 and must escalate to the user if it does not. Approved by the user directly at Gate 1 on 2026-12-10. **Update 2026-12-10 (user decision, typed in the main session after design review 2: "use playwright and continue"):** a Playwright for Java test-scope dependency, including its browser download, is approved. The actual `pom.xml` change, including the explicit version, still needs approval at Gate 2. The outcome of the Java 26 check is recorded in the architecture (A1.1): official JDK 26 support is unconfirmed. | ANS-Q-010; `state.json` approvals.gate1_note |
 
 ## 9. Dependencies
 
-- H2 (runtime), Gson and JUnit Jupiter are already declared in pom.xml (no new dependency is proposed by this document).
-- Backend web layer: the existing code uses the JDK built-in HTTP server (A-003). A framework would need approval.
-- JDK 26 toolchain: availability on the local machine not verified.
-- Source stories are version-pinned (US-001 v2, others v1, parent v4). A change to those pages after 2026-12-01 is not reflected here.
+- H2 database (SRC: Technology Stack), existing version 2.5.252.
+- Apache Maven build (SRC: Technology Stack).
+- Spring Boot dependencies, to be added to `pom.xml` (CON-008). The version is chosen by the architect after the Java 26 check.
+- Existing `pom.xml` as observed: `maven.compiler.release` 26, H2 2.5.252, Gson 2.15.0, JUnit Jupiter 5.14.4. These are kept (CON-007).
+- Latest stable Chrome, Edge or Firefox on desktop to use the UI (REQ-013).
 
-## 10. Acceptance Criteria Summary
+## 10. Acceptance Criteria
 
-Acceptance criteria are in the tables above. Source-level coverage: all 42 source acceptance criteria (9 + 7 + 10 + 8 + 8) map to at least one requirement in section 13. Behaviour in the Expected Result of each story is covered by the same requirements. Acceptance has not been tested in this stage.
+| Req | Acceptance check |
+|-----|------------------|
+| REQ-001 | Given a non-blank title of at most 100 characters and a non-blank description of at most 1000 characters, creating a note stores it, and it then appears in the notes list with that title and description. |
+| REQ-002 | All saved notes are shown in the list. With zero notes, the list view shows an empty-state message and no error. |
+| REQ-003 | Selecting an existing note shows its title and description. Requesting a nonexistent note returns HTTP 404. |
+| REQ-004 | Changing the title or description with valid values and saving shows the changed values on later viewing. Updating a nonexistent note returns HTTP 404. An update with invalid values is rejected as in REQ-006 and the stored note is unchanged. |
+| REQ-005 | The user is asked to confirm before deletion. If the user cancels, the note remains. After confirmed deletion, the note no longer appears in the list or detail view. Deleting a nonexistent note returns HTTP 404. |
+| REQ-006 | Each of the following is rejected with HTTP 400 and a message naming the invalid field, and nothing is stored or changed: missing title; missing description; blank or whitespace-only title; blank or whitespace-only description; title of 101 characters; description of 1001 characters. A title of exactly 100 characters and a description of exactly 1000 characters are accepted. |
+| REQ-007 | Notes created before the application is stopped and restarted are present after restart. |
+| REQ-008 | Qualitative review at code review and verification: the UI offers list, create, view, edit and delete actions on the single page without needing instructions. No numeric threshold exists. |
+| REQ-009 | Create, list, view, update and delete each complete within 2 seconds on a local run, shown by an executed test or recorded timing. |
+| REQ-010 | The REQ-006 invalid inputs and malformed requests produce HTTP 400 with a message, a missing note produces HTTP 404, and the application keeps running and serves a following valid request. |
+| REQ-011 | Qualitative review at code review: code is organised into separate modules or layers with distinct responsibilities. No numeric threshold exists. |
+| REQ-012 | A note is changed or removed only by an explicit update or delete action, and delete requires confirmation (REQ-005). |
+| REQ-013 | Create, list, view, update and delete work in the latest stable Chrome, Edge and Firefox on desktop. Any browser not run is recorded as a skipped check. |
 
 ## 11. Assumptions
 
-All are DEFAULT ASSUMPTIONS, not confirmed by the user and not source requirements. The analyst did not invent them as rules; each matches what the existing code already does or is the minimal reading of the source. Confirm or override at Gate 1.
+All accepted by the user at Gate 1 (ANS-A-001 to ANS-A-005).
 
-| ID | Answers | Assumption | Status |
-|---|---|---|---|
-| A-001 | Q1 | Title max 100 and description max 2000 characters (Unicode code points, on trimmed text). Over-limit input is rejected with a validation message. Existing code uses these values. | Unresolved |
-| A-002 | Q3 | Keep Java release 26 as in pom.xml. | Unresolved |
-| A-003 | Q2 | Plain JDK HTTP server, static frontend calling a JSON API. API shape is a design matter. | Unresolved |
-| A-004 | Q4 | H2 file-based so data survives restart. | Unresolved |
-| A-005 | Q5 | Duplicate means the same request submitted repeatedly (double-submit, retry), handled by an idempotency guard. Separate deliberate notes with identical content are allowed. | Unresolved |
-| A-006 | Q6, Q7 | List newest first. Each note has a system id and created and updated timestamps (beyond the stories). | Unresolved |
-| A-007 | derived | Plain-text messages, wording decided in design. Update and delete of a nonexistent note behave consistently (Not Found error, no data change). | Unresolved |
-| A-008 | Q8 | JUnit 5 as test framework. | Unresolved |
-| A-009 | derived | Modern desktop browsers means current stable Chrome, Edge and Firefox. | Unresolved |
+| ID | Assumption | Basis |
+|----|-----------|-------|
+| A-001 | The source page "Notes Application" is the complete requirement source for this run. The eight sibling pages and any User Stories pages were not read. | Source index scope control |
+| A-002 | Notes are plain text with a title and a description only. No other attributes. | Page lists only title and description; ANS-Q-008 |
+| A-003 | Java, Maven and H2 versions come from the existing `pom.xml`. | CLAUDE.md Java and Maven Rules |
+| A-004 | "Common operations" in REQ-009 means create, list, view, update and delete. | Interpretation, accepted |
+| A-005 | "Unintended" in REQ-012 means accidental or invalid operations, not malicious actors. | Interpretation, accepted |
 
 ## 12. Open Questions
 
-- Q-001 to Q-008: ingest questions 1 to 8 (limits, backend, Java release, H2 mode, duplicate, ordering, timestamps, test framework). Each has only the unconfirmed default A-001 to A-008 (mapping in column "Answers"; Q6 and Q7 share A-006).
-- Q-009: Is there a measurable definition of "simple UI" and what dataset size applies to the 2-second target (REQ-019, REQ-020)?
-- Q-010: Does "data integrity" require anything beyond delete confirmation (REQ-023)?
-- Q-011: Is "view individual note" a separate screen or part of the list (REQ-006)? Left to design unless stated.
-- Q-012 (ingest question 9): The repository already contains an implementation, tests, README and CHANGELOG in commit `2b63583`, and a previous run (20261124-191246) covers the same stories. Is this run a re-run, an audit or an enhancement, and what is the intended delta? This affects the scope of the architecture and plan.
-- Q-013: Do other user stories exist under the Confluence "User Stories section" beyond US-001 to US-005? Not checked, per the ingest scope.
-- Q-014: The existing code has request hardening not found in the source (Host and Origin checks, security headers, 32 KiB body cap). Should any of it be a requirement?
+All closed at Gate 1.
 
-No critical ambiguity blocks architecture if the defaults are accepted, but Q-012 should be answered before planning (Gate 2).
+| ID | Question | Resolution |
+|----|----------|------------|
+| Q-001 | Scope of this run | Closed: new build; whole "Notes Application" page. |
+| Q-002 | Mandatory fields | Closed: title and description both mandatory (BR-001). |
+| Q-003 | Validation rules and errors | Closed: not blank or whitespace-only; title max 100, description max 1000; HTTP 400 with clear message (BR-002 to BR-004). |
+| Q-004 | Mechanism for REQ-012 | Closed: delete confirmation (BR-006). |
+| Q-005 | Browsers | Closed: latest Chrome, Edge, Firefox (REQ-013). |
+| Q-006 | Measurable criteria for "simple" and "modular" | Closed under the default approval: no numeric criteria; reviewed qualitatively (REQ-008, REQ-011). See note in section 14. |
+| Q-007 | Empty list and missing note behaviour | Closed: empty-state message; HTTP 404 (BR-005, BR-007). |
+| Q-008 | Other note attributes | Closed: none, no timestamps (BR-008). |
+| Q-009 | Story IDs and priorities | Closed: none; no story IDs. |
+| Q-010 | Keep `pom.xml` versions | Closed: keep Java 26, H2, JUnit, Gson; add Spring Boot (CON-008). |
+
+No open questions remain. The Spring Boot and Java 26 compatibility check is an architect task (CON-008), not an open requirement question.
 
 ## 13. Source Traceability
 
-Key: Parent = 4194305; US-001 = 8355841; US-002 = 8552449; US-003 = 8355867; US-004 = 8355875; US-005 = 8355883. AC n of US-00x written as "US-00x AC n".
+| Requirement | Source |
+|-------------|--------|
+| REQ-001 | SRC Functional Scope 1; ANS-Q-002 |
+| REQ-002 | SRC Functional Scope 2, Objectives; ANS-Q-007 |
+| REQ-003 | SRC Functional Scope 3 |
+| REQ-004 | SRC Functional Scope 4, Objectives |
+| REQ-005 | SRC Functional Scope 5, Objectives; ANS-Q-004 |
+| REQ-006 | SRC Functional Scope 6, Objectives; ANS-Q-002, ANS-Q-003 |
+| REQ-007 | SRC Functional Scope 7, Objectives, Technology Stack |
+| REQ-008 | SRC NFR (Usability) |
+| REQ-009 | SRC NFR (Performance) |
+| REQ-010 | SRC NFR (Reliability); ANS-Q-003, ANS-Q-007 |
+| REQ-011 | SRC NFR (Maintainability) |
+| REQ-012 | SRC NFR (Data integrity); ANS-Q-004 |
+| REQ-013 | SRC NFR (Compatibility); ANS-Q-005 |
+| BR-001 to BR-004 | ANS-Q-002, ANS-Q-003 |
+| BR-005 to BR-008 | ANS-Q-004, ANS-Q-007, ANS-Q-008 (defaults approved) |
+| CON-001 to CON-006 | SRC Project Constraints |
+| CON-007 | SRC Technology Stack; CLAUDE.md; ANS-Q-010 |
+| CON-008 | ANS-Q-010; state.json approvals.gate1_note |
 
-| Requirement | Source | Section |
-|---|---|---|
-| REQ-001 | US-001; Parent | AC 1, 2, 3, 5; Functional Scope 1 |
-| REQ-002 | US-001 | AC 6, 7 |
-| REQ-003 | US-001 | AC 9 |
-| REQ-004 | US-002 | AC 1, 2, 3, 6; Functional Scope 2 |
-| REQ-005 | US-002 | AC 5 |
-| REQ-006 | US-002; Parent | AC 4; Functional Scope 3 |
-| REQ-007 | US-002; US-003; US-004 | US-002 AC 7; US-003 AC 8; US-004 AC 6 |
-| REQ-008 | US-003; Parent | AC 1, 2, 3, 4; Functional Scope 4 |
-| REQ-009 | US-003 | AC 6, 7 |
-| REQ-010 | US-003 | AC 9 |
-| REQ-011 | US-004; Parent | AC 1, 2, 4; Functional Scope 5 |
-| REQ-012 | US-004 | AC 3, 5, 6, 7 |
-| REQ-013 | US-004 | AC 8 |
-| REQ-014 | US-001; US-003; US-005; Parent | US-001 AC 4; US-003 AC 5; US-005 AC 1, 2, 3; Functional Scope 6 |
-| REQ-015 | US-005 | AC 4 |
-| REQ-016 | US-001; US-003; US-005 | US-001 AC 4; US-003 AC 10; US-005 AC 5, 6 |
-| REQ-017 | US-005 | AC 7 |
-| REQ-018 | Parent; US-001; US-002; US-003; US-004 | Functional Scope 7; US-001 AC 8; US-002 AC 6; US-003 AC 6; US-004 AC 7 |
-| REQ-019 | Parent | NFR Usability |
-| REQ-020 | Parent | NFR Performance |
-| REQ-021 | Parent; US-005 | NFR Reliability; US-005 AC 8 |
-| REQ-022 | Parent | NFR Maintainability |
-| REQ-023 | Parent | NFR Data Integrity |
-| REQ-024 | Parent | NFR Compatibility |
-| REQ-025 | CLAUDE.md; java-testing.md | Testing rules (not Confluence) |
-| REQ-026 | Parent | Project Constraints |
-| REQ-027 | Parent | Technology Stack |
-| REQ-028 | CLAUDE.md; java-testing.md; pom.xml | Java and Maven Rules |
+## 14. Notes
 
-### Source AC coverage matrix (US-001 to US-005)
+- The Gate 1 answers did not give numeric criteria for Q-006. REQ-008 and REQ-011 therefore stay qualitative, as the approved defaults imply. Raise a question if the user wants measurable criteria.
+- The empty-state message wording and the exact confirmation UI are not specified. They are design choices for the architect and must satisfy BR-005 and BR-006.
 
-| AC | US-001 | US-002 | US-003 | US-004 | US-005 |
-|---|---|---|---|---|---|
-| 1 | REQ-001 | REQ-004 | REQ-008 | REQ-011 | REQ-014 |
-| 2 | REQ-001 | REQ-004 | REQ-008 | REQ-011 | REQ-014 |
-| 3 | REQ-001 | REQ-004 | REQ-008 | REQ-012 | REQ-014 |
-| 4 | REQ-014, REQ-016 | REQ-006 | REQ-008 | REQ-011 | REQ-015 |
-| 5 | REQ-001 | REQ-005 | REQ-014 | REQ-012 | REQ-016 |
-| 6 | REQ-002 | REQ-004, REQ-018 | REQ-009, REQ-018 | REQ-007, REQ-012 | REQ-016 |
-| 7 | REQ-002 | REQ-007 | REQ-009 | REQ-012, REQ-018 | REQ-017 |
-| 8 | REQ-018 | n/a | REQ-007 | REQ-013 | REQ-021 |
-| 9 | REQ-003 | n/a | REQ-010 | n/a | n/a |
-| 10 | n/a | n/a | REQ-016 | n/a | n/a |
+## Approval
 
-## 14. Changes from Previous Run (20261124-191246)
-
-- Source page versions identical. All 28 REQ IDs retain the same meaning; none renumbered or reused.
-- Added open questions Q-012 (run purpose given existing implementation), Q-013 (other stories), Q-014 (hardening not in source).
-- REQ-028 updated: pom.xml now observed with H2, Gson and JUnit Jupiter declared, rather than "no dependencies".
-- Added a Parent Functional Scope reference to REQ-004, REQ-008, REQ-011, REQ-014 traceability.
-- The previous run's root requirements.md is not overwritten by this stage.
-
-## 15. Approval
-
-- Status: submitted
-- Gate 1 user approval: PENDING (not approved)
-- Approved by: n/a
-- Approval date: n/a
-- Required at Gate 1: approve requirements, confirm or override A-001 to A-009, answer Q-009 to Q-014, and decide how the root requirements.md from the previous run is handled.
-- Next agent after Gate 1: architect
+- Status: approved
+- Approval date: 2026-12-10
+- Approved by: user (direct), Gate 1
+- Counts: 7 functional requirements, 6 non-functional requirements, 8 business rules, 8 constraints, 0 open questions

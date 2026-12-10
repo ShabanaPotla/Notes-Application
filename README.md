@@ -2,136 +2,129 @@
 
 ## Application overview
 
-A small, single-user notes application that runs on your own machine. You can create, list, view, edit and delete notes, each with a title and a description. Notes are stored in a local H2 database file. It is written in plain Java with a plain HTML, CSS and JavaScript page, uses only the JDK's built-in HTTP server, and needs no external services.
-
-Items marked **(requires confirmation)** are not backed by a completed check in the project files; confirm them before relying on them.
+A small, single-user notes application that runs on your own machine. You can create, list, view, edit and delete notes, each with a title and a description. Notes are stored in a local H2 database file. It is a Spring Boot 4.2.0 application (Spring MVC, Bean Validation, JDBC) with a plain HTML, CSS and JavaScript page, and it needs no external services.
 
 ## Features
 
 - Create a note with a title and a description.
 - See all notes in a list, newest first, with an empty-list message when there are none.
-- Select a note to see its full title, description and timestamps.
-- Edit a note (the form is pre-filled with its current values) and delete a note (after a confirmation).
-- Validation on create and update: both fields are required, empty or whitespace-only values are rejected, the title is limited to 100 characters and the description to 2000 characters (counted as Unicode characters, so an emoji counts as one). Each invalid field gets its own message, the entered values stay in the form, and invalid input is never saved.
-- Duplicate protection: submitting the same create request twice (for example a double-click) creates one note.
-- Notes persist across restarts (see "Database storage and persistence").
+- View a single note, edit it (the form is pre-filled) and delete it (after a confirmation).
+- Validation on create and update: both fields are required; empty, whitespace-only and non-breaking-space-only values are rejected; the title is limited to 100 characters and the description to 1000. Each invalid field gets its own message, the typed values stay in the form, and invalid input is never saved.
+- Notes persist across restarts.
+- A note has only an id, a title and a description (no timestamps).
+
+Length is counted in UTF-16 code units (the unit used by `String.length()` and the HTML `maxlength` attribute), so an emoji counts as 2. Values are stored exactly as entered, without trimming.
 
 ## Technology stack
 
 - Java, compiled with `maven.compiler.release` 26 (built and tested with JDK 26.0.2)
-- JDK built-in HTTP server (`com.sun.net.httpserver`)
-- H2 2.5.252 file database, accessed through JDBC
-- Gson 2.15.0 for JSON parsing
+- Spring Boot 4.2.0 (Spring Framework 7.1, Tomcat 11, Jackson 3, Hibernate Validator 9). Official JDK 26 support of this Boot line is not confirmed by the Spring project; the project is tested on JDK 26.0.2 (see the tests below)
+- H2 2.5.252 file database through Spring `JdbcClient`
+- Gson 2.15.0 is still declared in `pom.xml` but is not used (Jackson is the JSON mapper); it is a removal candidate
 - HTML, CSS and JavaScript (no frontend framework, no build step)
-- Maven (`maven-compiler-plugin` 3.15.0, `maven-surefire-plugin` 3.5.4)
-- JUnit Jupiter 5.14.4 for tests
-
-These versions are declared in `pom.xml`.
+- JUnit 6 (managed by Spring Boot), Mockito, and Playwright for Java 1.65.1 (test scope) for browser tests
 
 ## Prerequisites
 
-- JDK 26.
-- Maven. It was built and tested with Maven 3.9.16; the minimum supported version is not declared in the project **(requires confirmation)**.
-- A desktop browser. Manual checks were done in Chrome only (see "Project status and known limitations").
+- JDK 26 and Maven (tested with Maven 3.10.2).
+- A desktop browser for using the page. For the browser tests, Playwright downloads its own Chromium and Firefox the first time the tests run (needs internet access once). The `msedge` and `chrome` channel tests use an installed Edge or Chrome and are skipped, with the reason printed, when they are not installed.
 
-## Setup and run
+## Run
 
-**In IntelliJ IDEA:** open the project, let IntelliJ import the Maven project, then run the class `org.example.Main` and open `http://localhost:8080/` in your browser. The project contains no saved run configuration, and starting through the IntelliJ interface itself has not been verified **(requires confirmation)**.
-
-**From a command line (verified on Windows with these entries):** compile, then start `org.example.Main` with the compiled classes and the runtime jars from your local Maven repository on the class path:
+From the project root:
 
 ```
-mvn -B compile
-java -cp "target/classes;<h2-2.5.252.jar>;<gson-2.15.0.jar>;<error_prone_annotations-2.50.0.jar>" org.example.Main
+mvn spring-boot:run
 ```
 
-Replace each `<...>` with the path of that jar in your Maven repository. The `;` separator is for Windows; the separator on Linux and macOS (`:`) has not been tried **(requires confirmation)**. The pom does not configure a Maven goal that starts the application.
+Then open `http://127.0.0.1:8080/`. (Use `127.0.0.1`: the server listens on the IPv4 loopback address only, and `localhost` may resolve to IPv6.)
 
-On start the application logs the database file it uses and the address it listens on, for example `Notes available at http://localhost:8080/`. Stop it with Ctrl+C or the IDE's stop button. Ctrl+C was observed to end the process, and the notes were present after the next start; whether the shutdown hook closes the database cleanly on exit has not been verified **(requires confirmation)**.
+Or build and run the jar:
+
+```
+mvn clean package -DskipTests
+java -jar target/NoteBook-1.0-SNAPSHOT.jar
+```
+
+Stop with Ctrl+C.
 
 ### Configuration
 
-Two Java system properties (give them with `-D` before the class name, or in the IDE's VM options):
+Use standard Spring Boot properties, for example as program arguments:
 
 | Property | Default | Meaning |
 |---|---|---|
-| `notebook.port` | `8080` | TCP port, 1 to 65535 |
-| `notebook.db.path` | `./data/notebook` | H2 database path without the `.mv.db` suffix, resolved against the working directory. Paths containing `;` or `"` are rejected |
+| `server.port` | `8080` | TCP port. If it is taken, start-up fails with "Port 8080 was already in use". |
+| `spring.datasource.url` | `jdbc:h2:file:./data/notes-v2` | H2 database. The relative path is resolved against the directory you start the application from, so start it from the project root. Use an absolute path (for example `jdbc:h2:file:C:/notes/mynotes`) to store it elsewhere. |
+| `notes.allowed-hosts` | `127.0.0.1,localhost` | Host names the server accepts (see "Security notes"). |
 
-## How to use the application
+Example: `java -jar target/NoteBook-1.0-SNAPSHOT.jar --server.port=9090`.
 
-1. Open `http://localhost:8080/`.
-2. Enter a title and a description in the "New note" form and choose **Create note**. A success message appears and the note is listed under "Your notes".
-3. Select a note's title to see its details. Use **Edit** to change it (the form heading becomes "Edit note" and the button **Save changes**; **Cancel** leaves edit mode) or **Delete** to remove it. Delete asks for confirmation first.
-4. If a field is empty, whitespace-only or too long, a message appears next to it and your input stays in the form.
+H2 in embedded mode allows only one process per database file: stop the application before starting a second one on the same file.
 
 ## Database storage and persistence
 
-- Default location: `./data/notebook`, resolved against the working directory the application is started from. H2 stores this as `data/notebook.mv.db`; a `data/notebook.trace.db` file may also appear. When started from the project folder, the files are in the project's `data/` folder.
-- Change the location with `-Dnotebook.db.path=<path without .mv.db>`. The application logs the absolute database path at startup.
-- Notes persist across restarts. This is covered by an automated restart test and was observed manually (notes were still listed after restarting the application).
-- `.gitignore` lists `/data/`, `*.mv.db` and `*.trace.db`, so the database files are not committed.
+- Default file: `./data/notes-v2` (H2 creates `data/notes-v2.mv.db`). `/data/` is git-ignored.
+- The table is created automatically on the first start (`schema.sql`, safe to run on every start).
+- This version uses a new database file. The database of the previous build, `./data/notebook`, is not read, not migrated and not touched. Its notes do not appear in this version.
+- Notes persist across restarts; this is covered by an automated restart test and by the smoke test.
 
 ## How to run the tests
 
 ```
-mvn -B test
+mvn clean test
 ```
 
-The suite has 190 JUnit 5 tests covering normal behaviour, invalid input, missing fields, Not Found cases, duplicate and concurrent create, persistence across a restart, and the web layer. The tests use in-memory or temporary databases and a free port chosen by the system.
+runs every test, including the browser tests (the first run downloads the Playwright browsers). Useful variants:
+
+```
+mvn test -DexcludedGroups=browser   # fast path, no browsers
+mvn test -Dgroups=browser           # browser tests only
+mvn -q test -Dtest=NoteServiceTest  # one class
+```
+
+The tests cover validation, the repository, the service, the REST controller, error handling, the Host/Origin filter, strict JSON, persistence across restart, response time with 1000 notes, packaging guards and the user interface in headless Chromium, Firefox, Edge and Chrome (Playwright). Tests use in-memory or temporary databases and never touch `./data`.
+
+The packaging check (build the jar, run it, restart it on the same database, check the occupied-port message, then repeat with `mvn spring-boot:run`) is a script:
+
+```
+powershell -File scripts/smoke-test.ps1
+```
+
+It uses a temporary database and a free port, stops only the processes it starts, and writes a log to `target/smoke-test.log`.
 
 ## HTTP API (reference)
 
-The page talks to a small JSON API on the same server:
-
 | Method and path | Purpose |
 |---|---|
-| `GET /api/notes` | List all notes (200) |
-| `POST /api/notes` | Create a note. Requires an `Idempotency-Key` header (1 to 64 letters, digits or hyphens) and a JSON body with `title` and `description`. 201 when created, 200 when the same key and content are replayed, 409 when the key is reused with different content |
-| `GET /api/notes/{id}` | Get one note (200, or 404 if it does not exist) |
-| `PUT /api/notes/{id}` | Replace a note's title and description (200, 400 for invalid input, 404 if it does not exist) |
-| `DELETE /api/notes/{id}` | Delete a note (204, or 404 if it does not exist) |
+| `GET /api/notes` | List all notes, newest first (200; `[]` when empty) |
+| `POST /api/notes` | Create a note from `{"title": "...", "description": "..."}` (201 with a `Location` header) |
+| `GET /api/notes/{id}` | Get one note (200, or 404) |
+| `PUT /api/notes/{id}` | Replace title and description (200; 400 invalid; 404 not found) |
+| `DELETE /api/notes/{id}` | Delete a note (204, or 404) |
 
-Requests with a body must use `Content-Type: application/json`; bodies are limited to 32 KB. Errors return a JSON object with a code and a message.
+A note is `{"id": 1, "title": "...", "description": "..."}`. Every error has the same JSON shape: `{"status": 400, "error": "Bad Request", "message": "...", "fieldErrors": [{"field": "title", "message": "title must not be blank"}]}`. An invalid body for a missing id returns 400 (validation first). A wrong `Content-Type` is reported as 400, not 415. Title and description must be JSON strings (a number or boolean is rejected).
 
 ## Security notes
 
-- The server listens on `127.0.0.1` only. It checks the Host header on every request, and the Origin header and media type on writes.
-- There is no authentication: any local program can call the API. Do not expose the port to a network.
-- The H2 database file is not encrypted and is opened without a password, so any local program or user that can read the file can read your notes.
-- Responses carry a Content-Security-Policy, `nosniff` and `no-store` headers; the page shows note text as plain text only.
-
-## Project status and known limitations
-
-**Automated tests:** the Maven test suite passed (190 tests, `mvn -B test`: 0 failures, 0 errors, 0 skipped).
-
-**Overall verification status: PARTIALLY_PASSED.** Some manual and cross-browser checks remain incomplete:
-
-- Manual browser checks were done in Chrome only: 15 passed, 1 skipped, 2 partial. Edge and Firefox have not been tested.
-- Not verified: starting through the IntelliJ interface and with the default database path **(requires confirmation)**; starting on Linux or macOS **(requires confirmation)**; execution of the JVM shutdown hook on exit; the page's behaviour when a retried create arrives with changed content; and measured response times (all five operations were observed under 2 seconds in Chrome without timing them).
-
-Known limitations (no authentication and the unencrypted database file are described under "Security notes"):
-
-- A late retry of a create after the note was deleted can recreate the note.
-- With two browser tabs, the last save wins.
-- `localhost` may try the IPv6 address first, which can add a short delay on the first request.
-- There are no automated browser tests.
-- Idempotency keys are never cleaned up, and note ids may have gaps.
-- Unknown paths under `/api/notes` answer "Note not found."; a database lock timeout on update or delete returns a generic 500 error; control characters other than NUL and unpaired surrogates are accepted in text.
-- After a failed update because the note no longer exists, the form stays in edit mode until you choose Cancel, and choosing Edit replaces an unsaved draft without a warning.
+- The server listens on `127.0.0.1` only and the H2 console is disabled.
+- There is no authentication: any program on this machine can call the API. Do not expose the port to a network.
+- A request filter accepts only the Host names `127.0.0.1` and `localhost` on the real server port, and rejects a foreign `Origin` on writes, with a 400 error. Side effect: opening the page through another host name, another port mapping or a reverse proxy returns 400 unless you add the name to `notes.allowed-hosts`.
+- Responses carry `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`; API responses are `no-store`. The page writes all note text with `textContent` and has no inline script or style.
+- The H2 file is not encrypted and has no password.
 
 ## Project layout
 
 ```
-src/main/java/org/example/Main.java            application entry point
-src/main/java/org/example/notes/config         settings (port, database path, limits)
-src/main/java/org/example/notes/model          Note and related types
-src/main/java/org/example/notes/validation     title and description checks
-src/main/java/org/example/notes/persistence    H2 access (JDBC, idempotent create)
-src/main/java/org/example/notes/service        note operations
-src/main/java/org/example/notes/web            HTTP server, routing, JSON, request guards
-src/main/resources/static                      index.html, style.css, app.js
-src/test/java/org/example/notes                tests
+src/main/java/org/example/notes/NotesApplication.java   Spring Boot entry point
+src/main/java/org/example/notes/model                   Note record
+src/main/java/org/example/notes/persistence             NoteRepository, JdbcNoteRepository
+src/main/java/org/example/notes/service                 NoteService, NoteNotFoundException
+src/main/java/org/example/notes/validation              NonBlankText constraint
+src/main/java/org/example/notes/web                     controller, request, ApiError, exception handler, request filter
+src/main/resources                                      application.properties, schema.sql, static/ (index.html, app.js, style.css, favicon.svg)
+src/test/java/org/example/notes                         tests (browser tests in the browser package)
+scripts/smoke-test.ps1                                  packaging and run smoke test
 ```
 
 See `CHANGELOG.md` for the change history.
