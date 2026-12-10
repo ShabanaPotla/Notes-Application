@@ -136,6 +136,99 @@ class NotesApiIntegrationTest {
         assertEquals(1, body.split("\"id\":", -1).length - 1, body);
     }
 
+    // ---- GET /api/notes?q=... (additional integration coverage) ----
+
+    @Test
+    void get_collection_with_q_filters_results() throws IOException {
+        long titleMatch = createOk("FindMe", "nothing").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long descriptionMatch = createOk("other", "Has KEYWORD inside").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long noMatch = createOk("irrelevant", "another note").id();
+
+        TestApp.Response response = app.get("/api/notes?q=keyword");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + titleMatch), body);
+        assertTrue(body.contains("\"id\":" + descriptionMatch), body);
+        assertFalse(body.contains("\"id\":" + noMatch), body);
+        assertEquals(2, body.split("\"id\":", -1).length - 1, body);
+    }
+
+    @Test
+    void get_collection_with_blank_q_returns_all() throws IOException {
+        long a = createOk("one", "d").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long b = createOk("two", "d").id();
+
+        String listBody = app.get("/api/notes").body();
+
+        TestApp.Response response = app.get("/api/notes?q=   ");
+
+        assertEquals(200, response.status(), response.body());
+        assertEquals(listBody, response.body());
+        assertTrue(response.body().contains("\"id\":" + a), response.body());
+        assertTrue(response.body().contains("\"id\":" + b), response.body());
+    }
+
+    @Test
+    void get_collection_with_multiple_q_returns_400() throws IOException {
+        createOk("one", "d");
+        TestApp.Response response = app.get("/api/notes?q=a&q=b");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("MALFORMED_REQUEST"), response.body());
+    }
+
+    @Test
+    void get_collection_with_unknown_param_returns_400() throws IOException {
+        createOk("one", "d");
+        TestApp.Response response = app.get("/api/notes?x=1");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("MALFORMED_REQUEST"), response.body());
+    }
+
+    @Test
+    void get_collection_with_param_missing_equals_returns_400() throws IOException {
+        createOk("one", "d");
+        TestApp.Response response = app.get("/api/notes?q");
+
+        assertEquals(400, response.status(), response.body());
+        assertTrue(response.body().contains("MALFORMED_REQUEST"), response.body());
+    }
+
+    @Test
+    void get_collection_with_url_encoded_q_decodes() throws IOException {
+        long match = createOk("hello world", "d").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long other = createOk("hello", "world").id();
+
+        TestApp.Response response = app.get("/api/notes?q=hello%20world");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + match), body);
+        assertFalse(body.contains("\"id\":" + other), body);
+        assertEquals(1, body.split("\"id\":", -1).length - 1, body);
+    }
+
+    @Test
+    void get_collection_with_q_percent_does_not_match_all() throws IOException {
+        long hasPercent = createOk("100% real", "d").id();
+        app.clock.advance(Duration.ofSeconds(1));
+        long noPercent = createOk("plain", "d").id();
+
+        TestApp.Response response = app.get("/api/notes?q=%25");
+
+        assertEquals(200, response.status(), response.body());
+        String body = response.body();
+        assertTrue(body.contains("\"id\":" + hasPercent), body);
+        assertFalse(body.contains("\"id\":" + noPercent), body);
+        assertEquals(1, body.split("\"id\":", -1).length - 1, body);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/api/notes?q=%E0%A4", "/api/notes?=x", "/api/notes?&&"})
     void malformedQueryStringIs400MalformedRequest(String path) throws IOException {
