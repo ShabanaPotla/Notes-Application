@@ -127,4 +127,50 @@ class NoteServiceTest {
         assertEquals(List.of(second), service.list());
         assertEquals(second, service.get(second.id()));
     }
+
+    @Test
+    void searchWithNullDelegatesToList() {
+        service.create("k1", "first", "d");
+        service.create("k2", "second", "d");
+
+        repository.calls = 0;
+
+        List<Note> result = service.search(null);
+
+        assertEquals(service.list(), result);
+        assertEquals(1, repository.findAllCalls);
+        assertEquals(0, repository.searchCalls);
+    }
+
+    @Test
+    void searchWithBlankOrWhitespaceDelegatesToList() {
+        service.create("k1", "first", "d");
+        service.create("k2", "second", "d");
+
+        repository.calls = 0;
+
+        List<Note> blank = service.search("");
+        assertEquals(service.list(), blank);
+
+        List<Note> whitespace = service.search("   \n\t ");
+        assertEquals(service.list(), whitespace);
+
+        assertEquals(2, repository.findAllCalls);
+        assertEquals(0, repository.searchCalls);
+    }
+
+    @Test
+    void searchWithNonBlankDelegatesToRepositorySearchWithTrimmedQuery() {
+        Note first = service.create("k1", "first title", "d").note();
+        service.create("k2", "second title", "d");
+
+        repository.calls = 0;
+
+        List<Note> result = service.search("  first  ");
+
+        assertEquals(List.of(first), result);
+        assertEquals(0, repository.findAllCalls);
+        assertEquals(1, repository.searchCalls);
+        assertEquals("first", repository.lastSearchQuery);
+    }
 }
