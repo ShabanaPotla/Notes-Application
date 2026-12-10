@@ -19,12 +19,21 @@ class FakeNoteRepository implements NoteRepository {
 
     final Map<Long, Note> notes = new LinkedHashMap<>();
     final Map<String, Note> keys = new LinkedHashMap<>();
+
+    // Legacy counter kept for backward-compatible tests.
     int calls;
+
+    // New counters/telemetry for search-related tests.
+    int findAllCalls;
+    int searchCalls;
+    String lastSearchQuery;
+
     private long nextId = 1;
 
     @Override
     public List<Note> findAll() {
         calls++;
+        findAllCalls++;
         List<Note> all = new ArrayList<>(notes.values());
         all.sort(Comparator.comparingLong(Note::id).reversed());
         return all;
@@ -39,9 +48,15 @@ class FakeNoteRepository implements NoteRepository {
     @Override
     public List<Note> search(String query) {
         calls++;
+        searchCalls++;
+        lastSearchQuery = query;
+
         String q = query == null ? "" : query.trim().toLowerCase();
         if (q.isEmpty()) {
-            return findAll();
+            // Keep ordering consistent with findAll (newest first).
+            List<Note> all = new ArrayList<>(notes.values());
+            all.sort(Comparator.comparingLong(Note::id).reversed());
+            return all;
         }
 
         List<Note> matches = new ArrayList<>();
