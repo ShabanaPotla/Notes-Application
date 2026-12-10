@@ -30,6 +30,23 @@ public class NoteService {
         return repository.findAll();
     }
 
+    /**
+     * ENH-001: Permissive search (read-only).
+     * <p>
+     * If {@code q} is {@code null} or blank after trimming, this returns {@link #list()}.
+     * Otherwise, delegates to {@code repository.search(trimmedQ)}.
+     */
+    public List<Note> search(String q) {
+        if (q == null) {
+            return list();
+        }
+        String trimmedQ = q.trim();
+        if (trimmedQ.isBlank()) {
+            return list();
+        }
+        return repository.search(trimmedQ);
+    }
+
     public Note get(long id) {
         return repository.findById(id).orElseThrow(() -> new NotFoundException(NOT_FOUND_MESSAGE));
     }
