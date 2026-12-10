@@ -54,7 +54,7 @@ public class NotesApiHandler implements HttpHandler {
 
         if (COLLECTION_PATH.equals(path)) {
             switch (method) {
-                case "GET" -> SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(parseSearchQuery(exchange))));
+                case "GET" -> listOrSearch(exchange);
                 case "POST" -> create(exchange);
                 default -> throw methodNotAllowed(COLLECTION_METHODS);
             }
@@ -72,6 +72,22 @@ public class NotesApiHandler implements HttpHandler {
             return;
         }
         throw new NotFoundException("Not found.");
+    }
+
+    private void listOrSearch(HttpExchange exchange) throws IOException {
+        String rawQuery = exchange.getRequestURI().getRawQuery();
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+            return;
+        }
+
+        String q = parseQOrThrow(rawQuery);
+        if (q == null || q.isBlank()) {
+            SecurityHeaders.sendJson(exchange, 200, json.toJson(service.list()));
+            return;
+        }
+
+        SecurityHeaders.sendJson(exchange, 200, json.toJson(service.search(q)));
     }
 
     private void create(HttpExchange exchange) throws IOException {
@@ -118,49 +134,61 @@ public class NotesApiHandler implements HttpHandler {
         }
     }
 
-    private static String parseSearchQuery(HttpExchange exchange) {
-        String rawQuery = exchange.getRequestURI().getRawQuery();
-        if (rawQuery == null || rawQuery.isBlank()) {
+    /**
+     * Parses the raw query string and returns decoded {@code q} if present, or {@code null} if not present.
+     *
+     * <p>Rules (strict but practical):
+     * <ul>
+     *   <li>Accept {@code application/x-www-form-urlencoded} pairs separated by {@code &}.</li>
+     *   <li>Only parameter name {@code q} is recognized.</li>
+     *   <li>Multiple {@code q} parameters are rejected.</li>
+     *   <li>Any parameter with no {@code =} is rejected (e.g. {@code q} or {@code x}).</li>
+     *   <li>Percent-decoding uses UTF-8.</li>
+     * </ul>
+     */
+    private static String parseQOrThrow(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
             return null;
         }
 
         try {
+            String q = null;
             String[] parts = rawQuery.split("&", -1);
             for (String part : parts) {
                 if (part.isEmpty()) {
-                    // e.g. /api/notes?&& should be treated as malformed
-                    throw new MalformedRequestException("Malformed query string.");
+                    // e.g. /api/notes?&&
+                    throw new MalformedRequestException("Malformed query string: empty parameter.");
                 }
 
                 int eq = part.indexOf('=');
-                String rawKey;
-                String rawValue;
                 if (eq < 0) {
-                    // key present, value empty
-                    rawKey = part;
-                    rawValue = "";
-                } else {
-                    rawKey = part.substring(0, eq);
-                    rawValue = part.substring(eq + 1);
+                    // e.g. 'q' or 'x'
+                    throw new MalformedRequestException("Malformed query string: parameters must be key=value.");
                 }
+
+                String rawKey = part.substring(0, eq);
+                String rawValue = part.substring(eq + 1);
 
                 if (rawKey.isEmpty()) {
                     // e.g. '=x'
-                    throw new MalformedRequestException("Malformed query string.");
+                    throw new MalformedRequestException("Malformed query string: parameter name is missing.");
                 }
 
                 String key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
                 if ("q".equals(key)) {
-                    return URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
+                    if (q != null) {
+                        throw new MalformedRequestException("Malformed query string: multiple 'q' parameters are not allowed.");
+                    }
+                    q = URLDecoder.decode(rawValue, StandardCharsets.UTF_8);
                 }
             }
-            return null;
+            return q;
         } catch (IllegalArgumentException e) {
             // Thrown by URLDecoder on malformed % sequences.
-            throw new MalformedRequestException("Malformed query string.");
+            throw new MalformedRequestException("Malformed query string: invalid percent-encoding.");
         }
     }
-    
+
     private static RequestRejectedException methodNotAllowed(String allow) {
         return new RequestRejectedException(405, "METHOD_NOT_ALLOWED", "Method not allowed.", allow);
     }
