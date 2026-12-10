@@ -1,77 +1,66 @@
 package org.example.notes.service;
 
-import java.time.Instant;
+import org.example.notes.model.Note;
+import org.example.notes.persistence.NoteRepository;
+
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.example.notes.model.CreateResult;
-import org.example.notes.model.Note;
-import org.example.notes.model.NoteInput;
-import org.example.notes.persistence.NoteRepository;
+import java.util.TreeMap;
 
-/** Hand-written in-memory repository that counts calls. */
+/** In-memory {@link NoteRepository} for unit tests. Can be told to fail to test error propagation. */
 class FakeNoteRepository implements NoteRepository {
 
-    private static final Instant NOW = Instant.parse("2026-11-25T10:00:00Z");
-
-    final Map<Long, Note> notes = new LinkedHashMap<>();
-    final Map<String, Note> keys = new LinkedHashMap<>();
-    int calls;
+    private final Map<Long, Note> notes = new TreeMap<>();
     private long nextId = 1;
+    private RuntimeException failure;
 
-    @Override
-    public List<Note> findAll() {
-        calls++;
-        List<Note> all = new ArrayList<>(notes.values());
-        all.sort(Comparator.comparingLong(Note::id).reversed());
-        return all;
+    void failWith(RuntimeException failure) {
+        this.failure = failure;
+    }
+
+    private void checkFailure() {
+        if (failure != null) {
+            throw failure;
+        }
     }
 
     @Override
-    public Optional<Note> findById(long id) {
-        calls++;
-        return Optional.ofNullable(notes.get(id));
-    }
-
-    @Override
-    public Note create(NoteInput input) {
-        calls++;
-        Note note = new Note(nextId++, input.title(), input.description(), NOW, NOW);
+    public Note insert(String title, String description) {
+        checkFailure();
+        Note note = new Note(nextId++, title, description);
         notes.put(note.id(), note);
         return note;
     }
 
     @Override
-    public CreateResult createIdempotent(String key, NoteInput input) {
-        calls++;
-        Note existing = keys.get(key);
-        if (existing != null) {
-            return new CreateResult(existing, true);
-        }
-        Note note = new Note(nextId++, input.title(), input.description(), NOW, NOW);
-        notes.put(note.id(), note);
-        keys.put(key, note);
-        return new CreateResult(note, false);
+    public List<Note> findAll() {
+        checkFailure();
+        List<Note> all = new ArrayList<>(notes.values());
+        java.util.Collections.reverse(all);
+        return all;
     }
 
     @Override
-    public Optional<Note> update(long id, NoteInput input) {
-        calls++;
-        Note old = notes.get(id);
-        if (old == null) {
-            return Optional.empty();
+    public Optional<Note> findById(long id) {
+        checkFailure();
+        return Optional.ofNullable(notes.get(id));
+    }
+
+    @Override
+    public boolean update(long id, String title, String description) {
+        checkFailure();
+        if (!notes.containsKey(id)) {
+            return false;
         }
-        Note updated = new Note(id, input.title(), input.description(), old.createdAt(), NOW.plusSeconds(1));
-        notes.put(id, updated);
-        return Optional.of(updated);
+        notes.put(id, new Note(id, title, description));
+        return true;
     }
 
     @Override
     public boolean delete(long id) {
-        calls++;
+        checkFailure();
         return notes.remove(id) != null;
     }
 }
