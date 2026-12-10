@@ -65,7 +65,8 @@ public class JdbcNoteRepository implements NoteRepository {
 
     @Override
     public List<Note> search(String query) {
-        String pattern = "%" + escapeLikePattern(query.toLowerCase()) + "%";
+        String pattern = buildLikePattern(query);
+
         try (Connection connection = database.connection();
                 PreparedStatement statement = connection.prepareStatement(
                         SELECT_NOTE
@@ -73,6 +74,7 @@ public class JdbcNoteRepository implements NoteRepository {
                                 + " ORDER BY created_at DESC, id DESC")) {
             statement.setString(1, pattern);
             statement.setString(2, pattern);
+
             try (ResultSet rows = statement.executeQuery()) {
                 List<Note> notes = new ArrayList<>();
                 while (rows.next()) {
@@ -249,6 +251,11 @@ public class JdbcNoteRepository implements NoteRepository {
 
     private static boolean isLockTimeout(SQLException e) {
         return e.getErrorCode() == LOCK_TIMEOUT_ERROR_CODE || LOCK_TIMEOUT_SQL_STATE.equals(e.getSQLState());
+    }
+
+    private static String buildLikePattern(String query) {
+        String q = query == null ? "" : query.toLowerCase();
+        return "%" + escapeLikePattern(q) + "%";
     }
 
     private static String escapeLikePattern(String input) {
