@@ -129,7 +129,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void searchWithNullDelegatesToList() {
+    void searchNullReturnsList() {
         service.create("k1", "first", "d");
         service.create("k2", "second", "d");
 
@@ -143,7 +143,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void searchWithBlankOrWhitespaceDelegatesToList() {
+    void searchBlankReturnsList() {
         service.create("k1", "first", "d");
         service.create("k2", "second", "d");
 
@@ -160,7 +160,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void searchWithNonBlankDelegatesToRepositorySearchWithTrimmedQuery() {
+    void searchNonblankDelegatesToRepositorySearch() {
         Note first = service.create("k1", "first title", "d").note();
         service.create("k2", "second title", "d");
 
