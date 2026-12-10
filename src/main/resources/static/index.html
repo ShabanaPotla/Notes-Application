@@ -48,7 +48,15 @@
 
     <section class="panel" aria-labelledby="list-heading">
       <h2 id="list-heading">Your notes</h2>
+
+      <div class="actions" role="search" aria-label="Search notes">
+        <label for="search-q">Search</label>
+        <input id="search-q" name="q" type="search" autocomplete="off">
+        <button id="search-clear" type="button" hidden>Clear</button>
+      </div>
+
       <p id="empty-message" class="meta" hidden>You have no notes yet. Create your first note above.</p>
+      <p id="empty-search-message" class="meta" hidden>No matching notes.</p>
       <ul id="notes" class="note-list"></ul>
     </section>
   </main>
