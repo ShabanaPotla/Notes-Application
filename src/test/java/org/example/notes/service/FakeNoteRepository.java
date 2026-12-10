@@ -51,18 +51,13 @@ class FakeNoteRepository implements NoteRepository {
         searchCalls++;
         lastSearchQuery = query;
 
-        String q = query == null ? "" : query.trim().toLowerCase();
-        if (q.isEmpty()) {
-            // Keep ordering consistent with findAll (newest first).
-            List<Note> all = new ArrayList<>(notes.values());
-            all.sort(Comparator.comparingLong(Note::id).reversed());
-            return all;
-        }
+        String q = query == null ? "" : query.toLowerCase();
 
         List<Note> matches = new ArrayList<>();
         for (Note note : notes.values()) {
             String title = note.title() == null ? "" : note.title();
             String description = note.description() == null ? "" : note.description();
+
             if (title.toLowerCase().contains(q) || description.toLowerCase().contains(q)) {
                 matches.add(note);
             }
