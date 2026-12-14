@@ -30,7 +30,7 @@ class NoteServiceTest {
 
     @Test
     void listIsEmptyWhenNothingStored() {
-        assertThat(service.list(null, null, null).items()).isEmpty();
+        assertThat(service.list()).isEmpty();
     }
 
     @Test
@@ -38,75 +38,7 @@ class NoteServiceTest {
         Note a = service.create("a", "1");
         Note b = service.create("b", "2");
 
-        assertThat(service.list(null, null, null).items()).containsExactly(b, a);
-    }
-
-    @Test
-    void createSetsEqualCreatedAndUpdatedTimestamps() {
-        Note note = service.create("t", "d");
-
-        assertThat(note.createdAt()).isNotNull().isEqualTo(note.updatedAt());
-    }
-
-    @Test
-    void listWithoutArgumentsReturnsEverythingWithTotal() {
-        service.create("a", "1");
-        service.create("b", "2");
-
-        NotePage page = service.list(null, null, null);
-
-        assertThat(page.items()).hasSize(2);
-        assertThat(page.total()).isEqualTo(2);
-    }
-
-    @Test
-    void listPagesNewestFirstAndReportsTotal() {
-        for (int i = 1; i <= 5; i++) {
-            service.create("note" + i, "text");
-        }
-
-        NotePage second = service.list(null, 2, 2);
-
-        assertThat(second.items()).extracting(Note::title).containsExactly("note3", "note2");
-        assertThat(second.total()).isEqualTo(5);
-    }
-
-    @Test
-    void listFiltersCaseInsensitivelyOnTitleOrDescription() {
-        service.create("Groceries", "milk");
-        service.create("Work", "Send REPORT");
-        service.create("Other", "nothing");
-
-        assertThat(service.list("groc", null, null).items()).extracting(Note::title).containsExactly("Groceries");
-        assertThat(service.list("report", null, null).items()).extracting(Note::title).containsExactly("Work");
-        assertThat(service.list("report", null, null).total()).isEqualTo(1);
-    }
-
-    @Test
-    void blankQueryMeansNoFilter() {
-        service.create("a", "1");
-
-        assertThat(service.list("   ", null, null).total()).isEqualTo(1);
-    }
-
-    @Test
-    void queryWithNoMatchReturnsEmptyPageWithZeroTotal() {
-        service.create("a", "1");
-
-        NotePage page = service.list("zzz", null, null);
-
-        assertThat(page.items()).isEmpty();
-        assertThat(page.total()).isZero();
-    }
-
-    @Test
-    void offsetBeyondTotalReturnsEmptyItemsButRealTotal() {
-        service.create("a", "1");
-
-        NotePage page = service.list(null, 10, 50);
-
-        assertThat(page.items()).isEmpty();
-        assertThat(page.total()).isEqualTo(1);
+        assertThat(service.list()).containsExactly(b, a);
     }
 
     @Test
@@ -129,9 +61,7 @@ class NoteServiceTest {
 
         Note updated = service.update(stored.id(), "new", "new text");
 
-        assertThat(updated.title()).isEqualTo("new");
-        assertThat(updated.createdAt()).isEqualTo(stored.createdAt());
-        assertThat(updated.updatedAt()).isAfter(stored.updatedAt());
+        assertThat(updated).isEqualTo(new Note(stored.id(), "new", "new text"));
         assertThat(service.get(stored.id())).isEqualTo(updated);
     }
 
@@ -159,7 +89,7 @@ class NoteServiceTest {
         service.delete(stored.id());
 
         assertThatThrownBy(() -> service.get(stored.id())).isInstanceOf(NoteNotFoundException.class);
-        assertThat(service.list(null, null, null).items()).isEmpty();
+        assertThat(service.list()).isEmpty();
     }
 
     @Test
@@ -178,7 +108,7 @@ class NoteServiceTest {
         IllegalStateException failure = new IllegalStateException("database down");
         repository.failWith(failure);
 
-        assertThatThrownBy(() -> service.list(null, null, null)).isSameAs(failure);
+        assertThatThrownBy(() -> service.list()).isSameAs(failure);
         assertThatThrownBy(() -> service.create("t", "d")).isSameAs(failure);
         assertThatThrownBy(() -> service.get(1)).isSameAs(failure);
         assertThatThrownBy(() -> service.update(1, "t", "d")).isSameAs(failure);

@@ -1,27 +1,6 @@
 # Changelog
 
 All notable changes to the Notes Application are recorded here.
-## [Unreleased] - Timestamps, server-side search and paging, run 20261214-150600 (branch feature/notes-timestamps-search-paging)
-
-Nothing has been pushed, released or tagged. See docs/runs/20261214-150600/08-verification.md for verification evidence.
-
-### Added
-
-- REQ-002: every note has `createdAt` and `updatedAt` (ISO-8601 UTC, set by the server). They appear in the API, on every note in the list and in the details panel. Editing a note refreshes `updatedAt` and keeps `createdAt`.
-- REQ-003: `GET /api/notes` accepts optional `q` (case-insensitive text in title or description, max 100 characters, wildcards treated literally), `limit` (1 to 100) and `offset`. The number of matching notes is returned in the `X-Total-Count` header. Without parameters the response is unchanged (all notes). Invalid parameters return 400 with the standard error body.
-- UI: server-side search with a Clear button, a live result count ("Showing 1-10 of 23 notes", "No notes match ..."), Previous/Next buttons, a "Page X of Y" label and a "Notes per page" selector (5, 10, 25; default 10).
-- Tests: repository, service, controller and API tests for the new behaviour (including migration of an old table), and a new Playwright test class with 9 scenarios on 4 browsers.
-
-### Changed
-
-- The `note` table gets `created_at` and `updated_at` columns through an idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` at startup. Existing notes receive the upgrade time as both values because their real creation time is unknown.
-- BR-008 is relaxed: a note now has `id`, `title`, `description`, `createdAt`, `updatedAt` (this reverses the removal of timestamps described in the section below).
-- The page now searches on the server instead of filtering the loaded list in the browser.
-- Existing tests that assumed the exact three-field note were updated; browser tests that intercept the list request now match the URL with query parameters.
-
-### Not included (deferred at Gate 1)
-
-REQ-001, REQ-004, REQ-005, REQ-006, REQ-007 (gson removal), REQ-008 (CI). `pom.xml` is unchanged.
 
 ## [Unreleased] - Spring Boot rebuild, run 20261210-140013 (project version 1.0-SNAPSHOT)
 

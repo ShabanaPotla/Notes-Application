@@ -29,32 +29,15 @@
       <h2>Note details</h2>
       <h3 id="detail-title"></h3>
       <p id="detail-description"></p>
-      <p class="note-time">Created: <time id="detail-created"></time></p>
-      <p class="note-time">Updated: <time id="detail-updated"></time></p>
       <button id="detail-close" type="button">Close</button>
     </section>
 
     <section aria-label="Your notes">
       <h2>Your notes</h2>
       <label for="search">Search notes</label>
-      <div class="search-row">
-        <input id="search" name="search" type="search" placeholder="Search notes" maxlength="100" autocomplete="off">
-        <button id="search-clear" type="button" class="secondary">Clear</button>
-      </div>
-      <p id="result-count" class="result-count" role="status" aria-live="polite"></p>
+      <input id="search" name="search" type="search" placeholder="Search notes" autocomplete="off">
       <p id="empty-state" class="empty" hidden>No notes yet. Create your first note.</p>
       <ul id="notes" class="notes"></ul>
-      <nav id="pager" class="pager" aria-label="Pagination" hidden>
-        <button id="page-prev" type="button" class="secondary">Previous</button>
-        <span id="page-label">Page 1 of 1</span>
-        <button id="page-next" type="button" class="secondary">Next</button>
-        <label for="page-size">Notes per page</label>
-        <select id="page-size" name="page-size">
-          <option value="5">5</option>
-          <option value="10" selected>10</option>
-          <option value="25">25</option>
-        </select>
-      </nav>
     </section>
   </main>
   <script src="/app.js"></script>

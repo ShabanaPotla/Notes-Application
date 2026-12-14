@@ -133,7 +133,7 @@ class NotesApiIntegrationTest {
     }
 
     @Test
-    void responseJsonHasExactlyIdTitleDescriptionAndTimestamps() throws Exception {
+    void responseJsonHasExactlyIdTitleAndDescription() throws Exception {
         long id = create("t", "d");
 
         JsonNode single = tree(call("GET", "/api/notes/" + id, null));
@@ -142,111 +142,8 @@ class NotesApiIntegrationTest {
         for (JsonNode note : List.of(single, listed)) {
             List<String> names = new ArrayList<>();
             note.propertyNames().forEach(names::add);
-            assertThat(names).containsExactlyInAnyOrder("id", "title", "description", "createdAt", "updatedAt");
+            assertThat(names).containsExactlyInAnyOrder("id", "title", "description");
         }
-    }
-
-    // ---- REQ-002 timestamps, REQ-003 search and paging -------------------------------------------------------
-
-    @Test
-    void createdNoteHasTimestampsAndUpdateKeepsCreatedAt() throws Exception {
-        long id = create("t", "d");
-        JsonNode before = tree(call("GET", "/api/notes/" + id, null));
-        assertThat(before.get("createdAt").asString()).isNotBlank();
-        assertThat(before.get("updatedAt").asString()).isEqualTo(before.get("createdAt").asString());
-
-        Thread.sleep(20);
-        HttpResponse<String> put = call("PUT", "/api/notes/" + id, body("t2", "d2"));
-        assertThat(put.statusCode()).isEqualTo(200);
-        JsonNode after = tree(put);
-
-        assertThat(after.get("createdAt").asString()).isEqualTo(before.get("createdAt").asString());
-        assertThat(java.time.Instant.parse(after.get("updatedAt").asString()))
-                .isAfter(java.time.Instant.parse(before.get("updatedAt").asString()));
-    }
-
-    @Test
-    void clientSuppliedTimestampsCannotBeSet() throws Exception {
-        String payload = "{" + q("title") + ":" + q("t") + "," + q("description") + ":" + q("d") + ","
-                + q("createdAt") + ":" + q("2000-01-01T00:00:00Z") + "}";
-        HttpResponse<String> response = call("POST", "/api/notes", payload);
-        if (response.statusCode() == 201) {
-            assertThat(tree(response).get("createdAt").asString()).doesNotStartWith("2000-");
-        } else {
-            assertThat(response.statusCode()).isEqualTo(400);
-        }
-    }
-
-    private static String q(String text) {
-        return "\"" + text + "\"";
-    }
-
-    @Test
-    void searchFiltersAndReportsTotalHeader() throws Exception {
-        create("Groceries", "milk");
-        create("Work", "Send REPORT");
-        create("Other", "nothing");
-
-        HttpResponse<String> response = call("GET", "/api/notes?q=report", null);
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("X-Total-Count")).contains("1");
-        assertThat(tree(response).get(0).get("title").asString()).isEqualTo("Work");
-    }
-
-    @Test
-    void pagingReturnsSlicesNewestFirstWithFullTotal() throws Exception {
-        for (int i = 1; i <= 5; i++) {
-            create("note" + i, "text");
-        }
-
-        HttpResponse<String> page2 = call("GET", "/api/notes?limit=2&offset=2", null);
-
-        assertThat(page2.headers().firstValue("X-Total-Count")).contains("5");
-        List<String> titles = new ArrayList<>();
-        tree(page2).forEach(n -> titles.add(n.get("title").asString()));
-        assertThat(titles).containsExactly("note3", "note2");
-    }
-
-    @Test
-    void offsetBeyondTotalIsOkAndEmpty() throws Exception {
-        create("a", "b");
-
-        HttpResponse<String> response = call("GET", "/api/notes?limit=10&offset=100", null);
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(tree(response).size()).isZero();
-        assertThat(response.headers().firstValue("X-Total-Count")).contains("1");
-    }
-
-    @Test
-    void listWithoutParametersStillReturnsAllNotes() throws Exception {
-        for (int i = 1; i <= 12; i++) {
-            create("n" + i, "d");
-        }
-
-        HttpResponse<String> response = call("GET", "/api/notes", null);
-
-        assertThat(tree(response).size()).isEqualTo(12);
-        assertThat(response.headers().firstValue("X-Total-Count")).contains("12");
-    }
-
-    @Test
-    void invalidListParametersReturn400ApiError() throws Exception {
-        for (String query : List.of("limit=0", "limit=101", "limit=abc", "offset=-1", "offset=x",
-                "q=" + "x".repeat(101))) {
-            assertApiError(call("GET", "/api/notes?" + query, null), 400, null);
-        }
-    }
-
-    @Test
-    void searchTreatsPercentLiterally() throws Exception {
-        create("100% done", "x");
-        create("1000 done", "x");
-
-        HttpResponse<String> response = call("GET", "/api/notes?q=100%25", null);
-
-        assertThat(tree(response).size()).isEqualTo(1);
     }
 
     @Test
