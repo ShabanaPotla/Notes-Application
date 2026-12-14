@@ -46,7 +46,7 @@ class NoteControllerTest {
 
     @Test
     void createReturns201WithLocationAndBody() throws Exception {
-        when(service.create("Title", "Text")).thenReturn(new Note(5, "Title", "Text"));
+        when(service.create("Title", "Text")).thenReturn(org.example.notes.TestNotes.note(5, "Title", "Text"));
 
         mvc.perform(post("/api/notes").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                 .andExpect(status().isCreated())
@@ -58,7 +58,7 @@ class NoteControllerTest {
 
     @Test
     void createPassesValuesUntrimmed() throws Exception {
-        when(service.create(anyString(), anyString())).thenReturn(new Note(1, " a ", " b "));
+        when(service.create(anyString(), anyString())).thenReturn(org.example.notes.TestNotes.note(1, " a ", " b "));
 
         mvc.perform(post("/api/notes").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\" a \",\"description\":\" b \"}"))
@@ -69,7 +69,7 @@ class NoteControllerTest {
 
     @Test
     void listReturnsEmptyArrayWhenNoNotes() throws Exception {
-        when(service.list()).thenReturn(List.of());
+        when(service.list(null, null, null)).thenReturn(new org.example.notes.service.NotePage(List.of(), 0));
 
         mvc.perform(get("/api/notes"))
                 .andExpect(status().isOk())
@@ -78,7 +78,7 @@ class NoteControllerTest {
 
     @Test
     void listReturnsNotes() throws Exception {
-        when(service.list()).thenReturn(List.of(new Note(2, "b", "y"), new Note(1, "a", "x")));
+        when(service.list(null, null, null)).thenReturn(new org.example.notes.service.NotePage(List.of(org.example.notes.TestNotes.note(2, "b", "y"), org.example.notes.TestNotes.note(1, "a", "x")), 2));
 
         mvc.perform(get("/api/notes"))
                 .andExpect(status().isOk())
@@ -88,12 +88,45 @@ class NoteControllerTest {
     }
 
     @Test
-    void getReturnsNoteWithExactlyThreeFields() throws Exception {
-        when(service.get(3)).thenReturn(new Note(3, "t", "d"));
+    void getReturnsNoteWithExactlyFiveFields() throws Exception {
+        when(service.get(3)).thenReturn(org.example.notes.TestNotes.note(3, "t", "d"));
 
         mvc.perform(get("/api/notes/3"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"id\":3,\"title\":\"t\",\"description\":\"d\"}", true));
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.createdAt").value("2026-01-01T00:00:00Z"))
+                .andExpect(jsonPath("$.updatedAt").value("2026-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void listSendsTotalCountHeader() throws Exception {
+        when(service.list(null, null, null)).thenReturn(new org.example.notes.service.NotePage(List.of(), 42));
+
+        mvc.perform(get("/api/notes"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "42"));
+    }
+
+    @Test
+    void listPassesQueryLimitAndOffset() throws Exception {
+        when(service.list("abc", 5, 10)).thenReturn(new org.example.notes.service.NotePage(List.of(), 0));
+
+        mvc.perform(get("/api/notes").param("q", "abc").param("limit", "5").param("offset", "10"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "0"));
+
+        verify(service).list("abc", 5, 10);
+    }
+
+    @Test
+    void listRejectsInvalidPagingParameters() throws Exception {
+        for (String[] bad : new String[][]{{"limit", "0"}, {"limit", "101"}, {"limit", "abc"},
+                {"offset", "-1"}, {"offset", "x"}, {"q", "x".repeat(101)}}) {
+            mvc.perform(get("/api/notes").param(bad[0], bad[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        verify(service, never()).list(any(), any(), any());
     }
 
     @Test
@@ -107,7 +140,7 @@ class NoteControllerTest {
 
     @Test
     void putReturns200WithUpdatedNote() throws Exception {
-        when(service.update(4, "Title", "Text")).thenReturn(new Note(4, "Title", "Text"));
+        when(service.update(4, "Title", "Text")).thenReturn(org.example.notes.TestNotes.note(4, "Title", "Text"));
 
         mvc.perform(put("/api/notes/4").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                 .andExpect(status().isOk())
@@ -152,7 +185,7 @@ class NoteControllerTest {
 
     @Test
     void idInRequestBodyIsIgnored() throws Exception {
-        when(service.update(4, "Title", "Text")).thenReturn(new Note(4, "Title", "Text"));
+        when(service.update(4, "Title", "Text")).thenReturn(org.example.notes.TestNotes.note(4, "Title", "Text"));
 
         mvc.perform(put("/api/notes/4").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"id\":77,\"title\":\"Title\",\"description\":\"Text\"}"))
@@ -165,7 +198,7 @@ class NoteControllerTest {
 
     @Test
     void unknownJsonPropertiesAreIgnored() throws Exception {
-        when(service.create("Title", "Text")).thenReturn(new Note(1, "Title", "Text"));
+        when(service.create("Title", "Text")).thenReturn(org.example.notes.TestNotes.note(1, "Title", "Text"));
 
         mvc.perform(post("/api/notes").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Title\",\"description\":\"Text\",\"colour\":\"red\"}"))

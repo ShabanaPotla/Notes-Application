@@ -64,7 +64,7 @@ class NotesUiBrowserTest extends BrowserTestSupport {
         // Not while loading: hold the list response.
         try (BrowserSession loading = session(spec)) {
             AtomicReference<Route> held = new AtomicReference<>();
-            loading.page.route("**/api/notes", held::set);
+            loading.page.route("**/api/notes*", held::set);
             loading.page.navigate(baseUrl(), new Page.NavigateOptions().setWaitUntil(WaitUntilState.COMMIT));
             loading.page.waitForCondition(() -> held.get() != null);
 
@@ -87,7 +87,7 @@ class NotesUiBrowserTest extends BrowserTestSupport {
 
         // Not on error: the list request fails with a 500.
         try (BrowserSession failing = session(spec)) {
-            failing.page.route("**/api/notes", route -> route.fulfill(new Route.FulfillOptions()
+            failing.page.route("**/api/notes*", route -> route.fulfill(new Route.FulfillOptions()
                     .setStatus(500)
                     .setContentType("application/json")
                     .setBody("{\"status\":500,\"error\":\"Internal Server Error\","

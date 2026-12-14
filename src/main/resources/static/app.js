@@ -2,6 +2,8 @@
 
 (function () {
   const API = "/api/notes";
+  const SEARCH_DEBOUNCE_MS = 250;
+  const QUOTE = String.fromCharCode(34);
 
   const form = document.getElementById("note-form");
   const formHeading = document.getElementById("form-heading");
@@ -15,13 +17,29 @@
   const detail = document.getElementById("detail");
   const detailTitle = document.getElementById("detail-title");
   const detailDescription = document.getElementById("detail-description");
+  const detailCreated = document.getElementById("detail-created");
+  const detailUpdated = document.getElementById("detail-updated");
   const detailClose = document.getElementById("detail-close");
   const searchInput = document.getElementById("search");
+  const searchClear = document.getElementById("search-clear");
+  const resultCount = document.getElementById("result-count");
+  const pager = document.getElementById("pager");
+  const pagePrev = document.getElementById("page-prev");
+  const pageNext = document.getElementById("page-next");
+  const pageLabel = document.getElementById("page-label");
+  const pageSizeSelect = document.getElementById("page-size");
 
   let editingId = null;
   let saving = false;
-  let allNotes = [];
+  let currentNotes = [];
   let searchQuery = "";
+  let page = 0; // zero-based
+  let pageSize = Number(pageSizeSelect.value) || 10;
+  let total = 0;
+  let requestSeq = 0;
+  let searchTimer = null;
+
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
   // All server text is written with textContent, never as HTML.
 
@@ -54,7 +72,7 @@
     return parts.join(": ");
   }
 
-  // Resolves to {ok, status, body}; a network failure resolves to {ok: false, status: 0}.
+  // Resolves to {ok, status, body, totalCount}; a network failure resolves to {ok: false, status: 0}.
   async function call(method, path, payload) {
     const options = { method: method, headers: {} };
     if (payload !== undefined) {
@@ -65,7 +83,7 @@
     try {
       response = await fetch(path, options);
     } catch (e) {
-      return { ok: false, status: 0, body: null };
+      return { ok: false, status: 0, body: null, totalCount: null };
     }
     let body = null;
     if (response.status !== 204) {
@@ -75,7 +93,13 @@
         body = null;
       }
     }
-    return { ok: response.ok, status: response.status, body: body };
+    const header = response.headers.get("X-Total-Count");
+    return {
+      ok: response.ok,
+      status: response.status,
+      body: body,
+      totalCount: header === null ? null : Number(header)
+    };
   }
 
   function failure(result) {
@@ -85,28 +109,25 @@
     return describeError(result.status, result.body);
   }
 
-  function normalize(value) {
-    return String(value || "").toLowerCase().trim();
+  function formatTime(isoText) {
+    const date = new Date(isoText);
+    return Number.isNaN(date.getTime()) ? String(isoText || "") : dateFormat.format(date);
   }
 
-  function matchesNote(note, query) {
-    const q = normalize(query);
-    if (!q) {
-      return true;
-    }
-    const title = normalize(note && note.title);
-    const description = normalize(note && note.description);
-    return title.indexOf(q) !== -1 || description.indexOf(q) !== -1;
+  function setTime(element, isoText) {
+    element.textContent = formatTime(isoText);
+    element.setAttribute("datetime", String(isoText || ""));
   }
 
-  function getVisibleNotes() {
-    const q = normalize(searchQuery);
-    if (!q) {
-      return allNotes.slice();
-    }
-    return allNotes.filter(function (note) {
-      return matchesNote(note, q);
-    });
+  function timeLine(label, className, isoText) {
+    const line = document.createElement("p");
+    line.className = "note-time";
+    line.appendChild(document.createTextNode(label + ": "));
+    const time = document.createElement("time");
+    time.className = className;
+    setTime(time, isoText);
+    line.appendChild(time);
+    return line;
   }
 
   function button(label, className, handler) {
@@ -120,9 +141,39 @@
     return b;
   }
 
-  function renderNotes(visibleNotes) {
+  function totalPages() {
+    return Math.max(1, Math.ceil(total / pageSize));
+  }
+
+  function noteWord(count) {
+    return count === 1 ? "note" : "notes";
+  }
+
+  function renderCount() {
+    if (total === 0) {
+      resultCount.textContent = searchQuery ? "No notes match " + QUOTE + searchQuery + QUOTE + "." : "0 notes";
+      return;
+    }
+    const from = page * pageSize + 1;
+    const to = page * pageSize + currentNotes.length;
+    let text = "Showing " + from + "-" + to + " of " + total + " " + noteWord(total);
+    if (searchQuery) {
+      text += " matching " + QUOTE + searchQuery + QUOTE;
+    }
+    resultCount.textContent = text;
+  }
+
+  function renderPager() {
+    pager.hidden = total === 0;
+    const pages = totalPages();
+    pageLabel.textContent = "Page " + (page + 1) + " of " + pages;
+    pagePrev.disabled = page <= 0;
+    pageNext.disabled = page >= pages - 1;
+  }
+
+  function renderNotes() {
     list.textContent = "";
-    visibleNotes.forEach(function (note) {
+    currentNotes.forEach(function (note) {
       const item = document.createElement("li");
       item.dataset.noteId = String(note.id);
 
@@ -133,6 +184,11 @@
       const description = document.createElement("p");
       description.className = "note-description";
       description.textContent = note.description;
+
+      const times = document.createElement("div");
+      times.className = "note-times";
+      times.appendChild(timeLine("Created", "note-created", note.createdAt));
+      times.appendChild(timeLine("Updated", "note-updated", note.updatedAt));
 
       const actions = document.createElement("div");
       actions.className = "note-actions";
@@ -154,23 +210,41 @@
 
       item.appendChild(title);
       item.appendChild(description);
+      item.appendChild(times);
       item.appendChild(actions);
       list.appendChild(item);
     });
-    // The empty state is only shown after a successful list that is empty.
-    // It is not affected by client-side filtering.
-    emptyState.hidden = allNotes.length !== 0;
+    // The first-use hint only appears when there are no notes at all (not when a search matches nothing).
+    emptyState.hidden = !(total === 0 && !searchQuery);
+    renderCount();
+    renderPager();
   }
 
+  // Loads the current page from the server. Out-of-date responses are dropped so that quick typing or clicking
+  // can never show an older result over a newer one.
   async function loadNotes() {
-    const result = await call("GET", API);
+    const seq = ++requestSeq;
+    const params = new URLSearchParams();
+    if (searchQuery) {
+      params.set("q", searchQuery);
+    }
+    params.set("limit", String(pageSize));
+    params.set("offset", String(page * pageSize));
+    const result = await call("GET", API + "?" + params.toString());
+    if (seq !== requestSeq) {
+      return false;
+    }
     if (!result.ok || !Array.isArray(result.body)) {
-      emptyState.hidden = true;
       showAlert(failure(result));
       return false;
     }
-    allNotes = result.body;
-    renderNotes(getVisibleNotes());
+    total = result.totalCount === null || Number.isNaN(result.totalCount) ? result.body.length : result.totalCount;
+    if (result.body.length === 0 && total > 0 && page > 0) {
+      page = totalPages() - 1;
+      return loadNotes();
+    }
+    currentNotes = result.body;
+    renderNotes();
     return true;
   }
 
@@ -181,7 +255,7 @@
   }
 
   function startEdit(id) {
-    const note = allNotes.find(function (n) {
+    const note = currentNotes.find(function (n) {
       return n.id === id;
     });
     if (!note) {
@@ -209,6 +283,8 @@
     detail.dataset.noteId = String(result.body.id);
     detailTitle.textContent = result.body.title;
     detailDescription.textContent = result.body.description;
+    setTime(detailCreated, result.body.createdAt);
+    setTime(detailUpdated, result.body.updatedAt);
     detail.hidden = false;
   }
 
@@ -249,6 +325,12 @@
       if (result.ok) {
         resetForm();
         detail.hidden = true;
+        if (!wasEditing) {
+          // A new note is the newest, so it is on the first page; clear the search so it is visible.
+          page = 0;
+          searchQuery = "";
+          searchInput.value = "";
+        }
         await loadNotes();
       } else {
         // Keep what the user typed so they can correct it.
@@ -264,6 +346,23 @@
     }
   }
 
+  function applySearch(value) {
+    const next = String(value || "").trim();
+    if (next === searchQuery) {
+      return;
+    }
+    searchQuery = next;
+    page = 0;
+    loadNotes();
+  }
+
+  function clearSearch() {
+    window.clearTimeout(searchTimer);
+    searchInput.value = "";
+    applySearch("");
+    searchInput.focus();
+  }
+
   form.addEventListener("submit", save);
   cancelButton.addEventListener("click", function () {
     clearAlert();
@@ -273,12 +372,36 @@
     detail.hidden = true;
   });
 
-  if (searchInput) {
-    searchInput.addEventListener("input", function () {
-      searchQuery = normalize(searchInput.value);
-      renderNotes(getVisibleNotes());
-    });
-  }
+  searchInput.addEventListener("input", function () {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(function () {
+      applySearch(searchInput.value);
+    }, SEARCH_DEBOUNCE_MS);
+  });
+  searchInput.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      clearSearch();
+    }
+  });
+  searchClear.addEventListener("click", clearSearch);
+
+  pagePrev.addEventListener("click", function () {
+    if (page > 0) {
+      page -= 1;
+      loadNotes();
+    }
+  });
+  pageNext.addEventListener("click", function () {
+    if (page < totalPages() - 1) {
+      page += 1;
+      loadNotes();
+    }
+  });
+  pageSizeSelect.addEventListener("change", function () {
+    pageSize = Number(pageSizeSelect.value) || 10;
+    page = 0;
+    loadNotes();
+  });
 
   loadNotes();
 })();

@@ -11,7 +11,9 @@ A small, single-user notes application that runs on your own machine. You can cr
 - View a single note, edit it (the form is pre-filled) and delete it (after a confirmation).
 - Validation on create and update: both fields are required; empty, whitespace-only and non-breaking-space-only values are rejected; the title is limited to 100 characters and the description to 1000. Each invalid field gets its own message, the typed values stay in the form, and invalid input is never saved.
 - Notes persist across restarts.
-- A note has only an id, a title and a description (no timestamps).
+- Every note shows when it was created and last updated (Created and Updated times in the list and in the details panel). Existing notes from before this feature show the time the database was upgraded.
+- Search notes by text in the title or description. The server does the search; a live count ("Showing 1-10 of 23 notes") tells you how many notes match.
+- Paging: Previous and Next buttons, a "Page X of Y" label and a "Notes per page" selector (5, 10 or 25; default 10).
 
 Length is counted in UTF-16 code units (the unit used by `String.length()` and the HTML `maxlength` attribute), so an emoji counts as 2. Values are stored exactly as entered, without trimming.
 
@@ -97,13 +99,13 @@ It uses a temporary database and a free port, stops only the processes it starts
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/notes` | List all notes, newest first (200; `[]` when empty) |
+| `GET /api/notes` | List notes, newest first (200; `[]` when empty). Optional `q` (text in title or description, case-insensitive, max 100 characters), `limit` (1 to 100) and `offset` (0 or more). Without parameters all notes are returned. The number of matching notes is in the `X-Total-Count` response header; invalid parameters return 400 |
 | `POST /api/notes` | Create a note from `{"title": "...", "description": "..."}` (201 with a `Location` header) |
 | `GET /api/notes/{id}` | Get one note (200, or 404) |
 | `PUT /api/notes/{id}` | Replace title and description (200; 400 invalid; 404 not found) |
 | `DELETE /api/notes/{id}` | Delete a note (204, or 404) |
 
-A note is `{"id": 1, "title": "...", "description": "..."}`. Every error has the same JSON shape: `{"status": 400, "error": "Bad Request", "message": "...", "fieldErrors": [{"field": "title", "message": "title must not be blank"}]}`. An invalid body for a missing id returns 400 (validation first). A wrong `Content-Type` is reported as 400, not 415. Title and description must be JSON strings (a number or boolean is rejected).
+A note is `{"id": 1, "title": "...", "description": "...", "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"}` (timestamps are set by the server, ISO-8601 UTC). Every error has the same JSON shape: `{"status": 400, "error": "Bad Request", "message": "...", "fieldErrors": [{"field": "title", "message": "title must not be blank"}]}`. An invalid body for a missing id returns 400 (validation first). A wrong `Content-Type` is reported as 400, not 415. Title and description must be JSON strings (a number or boolean is rejected).
 
 ## Security notes
 
