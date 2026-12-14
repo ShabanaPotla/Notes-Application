@@ -86,15 +86,23 @@
     return String(value).toLowerCase();
   }
 
+  function matchesNote(note, query) {
+    const q = normalize(query).trim();
+    if (!q) {
+      return true;
+    }
+    const title = normalize(note && note.title);
+    const description = normalize(note && note.description);
+    return title.indexOf(q) !== -1 || description.indexOf(q) !== -1;
+  }
+
   function getVisibleNotes() {
     const q = normalize(searchQuery).trim();
     if (!q) {
       return allNotes.slice();
     }
     return allNotes.filter(function (note) {
-      const title = normalize(note && note.title);
-      const description = normalize(note && note.description);
-      return title.indexOf(q) !== -1 || description.indexOf(q) !== -1;
+      return matchesNote(note, q);
     });
   }
 
