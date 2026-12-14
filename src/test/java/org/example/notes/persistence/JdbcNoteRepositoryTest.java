@@ -76,8 +76,88 @@ class JdbcNoteRepositoryTest {
         boolean updated = repository.update(target.id(), "new", "new text");
 
         assertThat(updated).isTrue();
-        assertThat(repository.findById(target.id())).contains(new Note(target.id(), "new", "new text"));
+        Note after = repository.findById(target.id()).orElseThrow();
+        assertThat(after.title()).isEqualTo("new");
+        assertThat(after.description()).isEqualTo("new text");
+        assertThat(after.createdAt()).isEqualTo(target.createdAt());
+        assertThat(after.updatedAt()).isAfterOrEqualTo(target.updatedAt());
         assertThat(repository.findById(other.id())).contains(other);
+    }
+
+    @Test
+    void insertSetsBothTimestampsAndTheyAreEqual() {
+        Note note = repository.insert("t", "d");
+
+        assertThat(note.createdAt()).isNotNull();
+        assertThat(note.updatedAt()).isEqualTo(note.createdAt());
+    }
+
+    @Test
+    void searchMatchesTitleOrDescriptionCaseInsensitively() {
+        Note a = repository.insert("Groceries", "milk");
+        Note b = repository.insert("Work", "Send REPORT");
+        repository.insert("Other", "nothing");
+
+        assertThat(repository.search("GROC", 10, 0)).containsExactly(a);
+        assertThat(repository.search("report", 10, 0)).containsExactly(b);
+        assertThat(repository.count("report")).isEqualTo(1);
+    }
+
+    @Test
+    void searchTreatsPercentUnderscoreAndEscapeCharacterLiterally() {
+        Note percent = repository.insert("100% done", "x");
+        repository.insert("1000 done", "x");
+        Note underscore = repository.insert("a_b", "x");
+        repository.insert("axb", "x");
+        Note bang = repository.insert("wow!", "x");
+
+        assertThat(repository.search("100%", 10, 0)).containsExactly(percent);
+        assertThat(repository.search("a_b", 10, 0)).containsExactly(underscore);
+        assertThat(repository.search("!", 10, 0)).containsExactly(bang);
+        assertThat(repository.count("%")).isEqualTo(1);
+    }
+
+    @Test
+    void searchWithSqlFragmentIsHarmless() {
+        repository.insert("a", "b");
+
+        assertThat(repository.search("'; DROP TABLE note; --", 10, 0)).isEmpty();
+        assertThat(repository.count(null)).isEqualTo(1);
+    }
+
+    @Test
+    void searchPagesNewestFirstAndOffsetBeyondEndIsEmpty() {
+        Note n1 = repository.insert("n1", "x");
+        Note n2 = repository.insert("n2", "x");
+        Note n3 = repository.insert("n3", "x");
+
+        assertThat(repository.search(null, 2, 0)).containsExactly(n3, n2);
+        assertThat(repository.search(null, 2, 2)).containsExactly(n1);
+        assertThat(repository.search(null, 2, 10)).isEmpty();
+        assertThat(repository.count(null)).isEqualTo(3);
+    }
+
+    @Test
+    void migrationAddsTimestampColumnsToAnOldTableWithoutLosingRows() throws Exception {
+        String url = "jdbc:h2:mem:migration-test;DB_CLOSE_DELAY=-1";
+        try (var connection = java.sql.DriverManager.getConnection(url);
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE note (id BIGINT AUTO_INCREMENT PRIMARY KEY, "
+                    + "title VARCHAR(100) NOT NULL, description VARCHAR(1000) NOT NULL)");
+            statement.execute("INSERT INTO note (title, description) VALUES ('old', 'row')");
+
+            for (int run = 0; run < 2; run++) {
+                new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).populate(connection);
+            }
+
+            try (var rs = statement.executeQuery("SELECT title, created_at, updated_at FROM note")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString("title")).isEqualTo("old");
+                assertThat(rs.getObject("created_at")).isNotNull();
+                assertThat(rs.getObject("updated_at")).isNotNull();
+                assertThat(rs.next()).isFalse();
+            }
+        }
     }
 
     @Test
@@ -116,7 +196,7 @@ class JdbcNoteRepositoryTest {
 
         Note stored = repository.insert(title, description);
 
-        assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
+        assertThat(repository.findById(stored.id())).contains(stored);
         assertThat(repository.findAll()).hasSize(1);
     }
 
@@ -127,7 +207,7 @@ class JdbcNoteRepositoryTest {
 
         Note stored = repository.insert(title, description);
 
-        assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
+        assertThat(repository.findById(stored.id())).contains(stored);
     }
 
     @Test
@@ -162,12 +242,12 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
-    void noteTableHasExactlyIdTitleAndDescriptionColumns() {
+    void noteTableHasIdTitleDescriptionAndTimestampColumns() {
         List<String> columns = jdbc.sql("SELECT UPPER(column_name) FROM information_schema.columns "
                         + "WHERE UPPER(table_name) = 'NOTE' ORDER BY ordinal_position")
                 .query(String.class)
                 .list();
 
-        assertThat(columns).containsExactly("ID", "TITLE", "DESCRIPTION");
+        assertThat(columns).containsExactly("ID", "TITLE", "DESCRIPTION", "CREATED_AT", "UPDATED_AT");
     }
 }

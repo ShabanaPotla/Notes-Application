@@ -170,3 +170,46 @@ label[for="search"] {
 #search + .empty {
   margin-top: 0.75rem;
 }
+/* REQ-002: created/updated times on each note and in the details panel */
+.note-times {
+  margin-top: 0.25rem;
+}
+
+.note-time {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+/* REQ-003: search row, result count and pager */
+.search-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.search-row #search {
+  flex: 1;
+}
+
+.result-count {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pager button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pager select {
+  padding: 0.25rem;
+  font: inherit;
+}
