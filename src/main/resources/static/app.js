@@ -16,7 +16,7 @@
   const detailTitle = document.getElementById("detail-title");
   const detailDescription = document.getElementById("detail-description");
   const detailClose = document.getElementById("detail-close");
-  const searchInput = document.getElementById("search");
+  const searchInput = document.getElementById('search');
 
   let editingId = null;
   let saving = false;
@@ -258,7 +258,7 @@
 
   if (searchInput) {
     searchInput.addEventListener("input", function () {
-      searchQuery = searchInput.value;
+      searchQuery = normalize(searchInput.value);
       renderNotes(getVisibleNotes());
     });
   }
