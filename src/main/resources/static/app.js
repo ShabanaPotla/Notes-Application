@@ -16,7 +16,7 @@
   const detailTitle = document.getElementById("detail-title");
   const detailDescription = document.getElementById("detail-description");
   const detailClose = document.getElementById("detail-close");
-  const searchInput = document.getElementById('search');
+  const searchInput = document.getElementById("search");
 
   let editingId = null;
   let saving = false;
@@ -43,7 +43,13 @@
       parts.push("Request failed (" + status + ")");
     }
     if (body && Array.isArray(body.fieldErrors) && body.fieldErrors.length > 0) {
-      parts.push(body.fieldErrors.map(function (e) { return e.message; }).join("; "));
+      parts.push(
+        body.fieldErrors
+          .map(function (e) {
+            return e.message;
+          })
+          .join("; ")
+      );
     }
     return parts.join(": ");
   }
@@ -133,9 +139,21 @@
 
       const actions = document.createElement("div");
       actions.className = "note-actions";
-      actions.appendChild(button("View", "secondary", function () { viewNote(note.id); }));
-      actions.appendChild(button("Edit", "secondary", function () { startEdit(note.id); }));
-      actions.appendChild(button("Delete", "danger", function () { deleteNote(note.id); }));
+      actions.appendChild(
+        button("View", "secondary", function () {
+          viewNote(note.id);
+        })
+      );
+      actions.appendChild(
+        button("Edit", "secondary", function () {
+          startEdit(note.id);
+        })
+      );
+      actions.appendChild(
+        button("Delete", "danger", function () {
+          deleteNote(note.id);
+        })
+      );
 
       item.appendChild(title);
       item.appendChild(description);
@@ -166,7 +184,9 @@
   }
 
   function startEdit(id) {
-    const note = allNotes.find(function (n) { return n.id === id; });
+    const note = allNotes.find(function (n) {
+      return n.id === id;
+    });
     if (!note) {
       return;
     }
