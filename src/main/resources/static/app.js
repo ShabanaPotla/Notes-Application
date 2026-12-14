@@ -16,10 +16,12 @@
   const detailTitle = document.getElementById("detail-title");
   const detailDescription = document.getElementById("detail-description");
   const detailClose = document.getElementById("detail-close");
+  const searchInput = document.getElementById("search");
 
   let editingId = null;
   let saving = false;
-  let currentNotes = [];
+  let allNotes = [];
+  let searchQuery = "";
 
   // All server text is written with textContent, never as HTML.
 
@@ -77,6 +79,25 @@
     return describeError(result.status, result.body);
   }
 
+  function normalize(value) {
+    if (value === null || value === undefined) {
+      return "";
+    }
+    return String(value).toLowerCase();
+  }
+
+  function getVisibleNotes() {
+    const q = normalize(searchQuery).trim();
+    if (!q) {
+      return allNotes.slice();
+    }
+    return allNotes.filter(function (note) {
+      const title = normalize(note && note.title);
+      const description = normalize(note && note.description);
+      return title.indexOf(q) !== -1 || description.indexOf(q) !== -1;
+    });
+  }
+
   function button(label, className, handler) {
     const b = document.createElement("button");
     b.type = "button";
@@ -88,10 +109,9 @@
     return b;
   }
 
-  function renderNotes(notes) {
-    currentNotes = notes;
+  function renderNotes(visibleNotes) {
     list.textContent = "";
-    notes.forEach(function (note) {
+    visibleNotes.forEach(function (note) {
       const item = document.createElement("li");
       item.dataset.noteId = String(note.id);
 
@@ -115,7 +135,8 @@
       list.appendChild(item);
     });
     // The empty state is only shown after a successful list that is empty.
-    emptyState.hidden = notes.length !== 0;
+    // It is not affected by client-side filtering.
+    emptyState.hidden = allNotes.length !== 0;
   }
 
   async function loadNotes() {
@@ -125,7 +146,8 @@
       showAlert(failure(result));
       return false;
     }
-    renderNotes(result.body);
+    allNotes = result.body;
+    renderNotes(getVisibleNotes());
     return true;
   }
 
@@ -136,7 +158,7 @@
   }
 
   function startEdit(id) {
-    const note = currentNotes.find(function (n) { return n.id === id; });
+    const note = allNotes.find(function (n) { return n.id === id; });
     if (!note) {
       return;
     }
@@ -225,6 +247,13 @@
   detailClose.addEventListener("click", function () {
     detail.hidden = true;
   });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", function () {
+      searchQuery = searchInput.value;
+      renderNotes(getVisibleNotes());
+    });
+  }
 
   loadNotes();
 })();
