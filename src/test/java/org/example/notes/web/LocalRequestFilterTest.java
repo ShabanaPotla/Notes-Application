@@ -51,8 +51,8 @@ class LocalRequestFilterTest {
 
     @BeforeEach
     void stubService() {
-        when(service.list(null, null, null)).thenReturn(new org.example.notes.service.NotePage(List.of(), 0));
-        when(service.create(anyString(), anyString())).thenReturn(org.example.notes.TestNotes.note(1, "Title", "Text"));
+        when(service.list()).thenReturn(List.of());
+        when(service.create(anyString(), anyString())).thenReturn(new Note(1, "Title", "Text"));
     }
 
     private static MockHttpServletRequestBuilder withLocal(MockHttpServletRequestBuilder builder, String host,

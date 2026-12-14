@@ -35,7 +35,7 @@ class PersistenceRestartTest {
         try (ConfigurableApplicationContext second = start()) {
             NoteService service = second.getBean(NoteService.class);
             assertThat(service.get(created.id())).isEqualTo(created);
-            assertThat(service.list(null, null, null).items()).containsExactly(created);
+            assertThat(service.list()).containsExactly(created);
         }
     }
 
@@ -49,7 +49,7 @@ class PersistenceRestartTest {
             second.getBean(NoteService.class).create("t2", "d2");
         }
         try (ConfigurableApplicationContext third = start()) {
-            assertThat(third.getBean(NoteService.class).list(null, null, null).items()).hasSize(2).contains(created);
+            assertThat(third.getBean(NoteService.class).list()).hasSize(2).contains(created);
         }
     }
 
@@ -62,7 +62,7 @@ class PersistenceRestartTest {
             service.delete(id);
         }
         try (ConfigurableApplicationContext second = start()) {
-            assertThat(second.getBean(NoteService.class).list(null, null, null).items()).isEmpty();
+            assertThat(second.getBean(NoteService.class).list()).isEmpty();
         }
     }
 }

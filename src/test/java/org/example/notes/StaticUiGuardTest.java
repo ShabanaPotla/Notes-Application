@@ -92,21 +92,4 @@ class StaticUiGuardTest {
     void errorAreaIsAnAlertRegion() throws IOException {
         assertThat(read("index.html")).contains("role=\"alert\"");
     }
-
-    @Test
-    void searchPagingAndTimestampElementsArePresent() throws IOException {
-        String html = read("index.html");
-        char q = (char) 34;
-        for (String id : List.of("search", "search-clear", "result-count", "pager", "page-prev", "page-next",
-                "page-label", "page-size", "detail-created", "detail-updated")) {
-            assertThat(html).as(id).contains("id=" + q + id + q);
-        }
-        assertThat(html).contains("aria-live=" + q + "polite" + q);
-    }
-
-    @Test
-    void scriptReadsTotalCountHeaderAndRendersTimestamps() throws IOException {
-        String js = read("app.js");
-        assertThat(js).contains("X-Total-Count").contains("createdAt").contains("updatedAt");
-    }
 }

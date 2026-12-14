@@ -80,7 +80,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void unacceptableMediaTypeReturns406InApiErrorShape() throws Exception {
-        when(service.list(null, null, null)).thenReturn(new org.example.notes.service.NotePage(List.of(org.example.notes.TestNotes.note(1, "t", "d")), 1));
+        when(service.list()).thenReturn(List.of(new Note(1, "t", "d")));
 
         expectApiError(mvc.perform(get("/api/notes").accept(MediaType.APPLICATION_XML)), 406, "Not Acceptable");
     }
@@ -160,7 +160,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void validRequestSucceedsAfterEachKindOfError() throws Exception {
-        when(service.create("Title", "Text")).thenReturn(org.example.notes.TestNotes.note(1, "Title", "Text"));
+        when(service.create("Title", "Text")).thenReturn(new Note(1, "Title", "Text"));
         when(service.get(2)).thenThrow(new RuntimeException("boom"));
 
         mvc.perform(post("/api/notes/1")).andExpect(status().isMethodNotAllowed());
