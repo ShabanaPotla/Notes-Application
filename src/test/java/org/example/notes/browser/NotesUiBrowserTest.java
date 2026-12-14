@@ -362,6 +362,40 @@ class NotesUiBrowserTest extends BrowserTestSupport {
         }
     }
 
+    // ---- ENH-002 client-side filtering --------------------------------------------------------------------
+
+    @ParameterizedTest(name = "ENH-002 filter and clear restores full list, {0}")
+    @MethodSource(MATRIX)
+    void enh002ClientSideFilteringAndClearRestoresList(BrowserSpec spec) {
+        String title1 = uniqueTitle("filter-match");
+        String title2 = uniqueTitle("filter-other");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.navigate(baseUrl());
+
+            fillForm(page, title1, "first description");
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+
+            fillForm(page, title2, "second description");
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(itemWithTitle(page, title2)).hasCount(1);
+
+            page.locator("#search").fill(title1);
+
+            assertThat(items(page)).hasCount(1);
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+            assertThat(itemWithTitle(page, title2)).hasCount(0);
+
+            page.locator("#search").fill("");
+
+            assertThat(items(page)).hasCount(2);
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+            assertThat(itemWithTitle(page, title2)).hasCount(1);
+            session.assertNoBrowserErrors();
+        }
+    }
+
     // ---- stored XSS ----------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "HTML-looking text is shown as text, {0}")
