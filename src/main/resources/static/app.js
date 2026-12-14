@@ -86,14 +86,11 @@
   }
 
   function normalize(value) {
-    if (value === null || value === undefined) {
-      return "";
-    }
-    return String(value).toLowerCase();
+    return String(value || "").toLowerCase().trim();
   }
 
   function matchesNote(note, query) {
-    const q = normalize(query).trim();
+    const q = normalize(query);
     if (!q) {
       return true;
     }
@@ -103,7 +100,7 @@
   }
 
   function getVisibleNotes() {
-    const q = normalize(searchQuery).trim();
+    const q = normalize(searchQuery);
     if (!q) {
       return allNotes.slice();
     }
