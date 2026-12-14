@@ -142,3 +142,25 @@ button.danger {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ENH-002: "Your notes" search control styling */
+label[for="search"] {
+  display: block;
+  margin: 0.5rem 0 0.25rem;
+  font-weight: 600;
+}
+
+#search {
+  width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: #ffffff;
+  border: 1px solid #9ca3af;
+  border-radius: 0.375rem;
+}
+
+/* Reasonable spacing above notes list when search is present */
+#search + .notes {
+  margin-top: 0.75rem;
+}
