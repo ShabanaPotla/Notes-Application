@@ -123,6 +123,41 @@ class NotesUiBrowserTest extends BrowserTestSupport {
         }
     }
 
+    // ---- ENH-002 client-side filtering (new scenario) ----------------------------------------------------
+
+    @ParameterizedTest(name = "ENH-002 filter and clear restores full list (API-seeded), {0}")
+    @MethodSource(MATRIX)
+    void enh002ClientSideFilteringAndClearRestoresListApiSeeded(BrowserSpec spec) {
+        String title1 = uniqueTitle("filter-api-1");
+        String title2 = uniqueTitle("filter-api-2");
+
+        createNote(title1, "alpha description");
+        createNote(title2, "bravo description");
+
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.navigate(baseUrl());
+
+            assertThat(items(page)).hasCount(2);
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+            assertThat(itemWithTitle(page, title2)).hasCount(1);
+
+            // Match only the first note by description substring.
+            page.locator("#search").fill("alpha");
+
+            assertThat(items(page)).hasCount(1);
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+            assertThat(itemWithTitle(page, title2)).hasCount(0);
+
+            page.locator("#search").fill("");
+
+            assertThat(items(page)).hasCount(2);
+            assertThat(itemWithTitle(page, title1)).hasCount(1);
+            assertThat(itemWithTitle(page, title2)).hasCount(1);
+            session.assertNoBrowserErrors();
+        }
+    }
+
     // ---- S3 ----------------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "S3 invalid input, {0}")
