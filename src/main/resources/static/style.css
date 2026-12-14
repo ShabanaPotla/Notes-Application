@@ -160,7 +160,13 @@ label[for="search"] {
   border-radius: 0.375rem;
 }
 
-/* Reasonable spacing above notes list when search is present */
-#search + .notes {
+/* Optional wrapper for search control to keep spacing consistent */
+.search {
+  margin-bottom: 0.75rem;
+}
+
+/* Ensure spacing between search field and list/empty state */
+#search + .notes,
+#search + .empty {
   margin-top: 0.75rem;
 }
