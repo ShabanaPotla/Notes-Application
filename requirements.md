@@ -186,3 +186,9 @@ No open questions remain. The Spring Boot and Java 26 compatibility check is an 
 - Approval date: 2026-12-10
 - Approved by: user (direct), Gate 1
 - Counts: 7 functional requirements, 6 non-functional requirements, 8 business rules, 8 constraints, 0 open questions
+
+---
+
+## Addendum: run 20261215-023242 (duplicate protection)
+
+Run 20261215-023242 (Gate 1 approved 2026-12-15) used run-scoped IDs REQ-001 to REQ-034 derived from user stories US-001 to US-005; they are not the IDs above (decision Q-008). The baseline requirements above remain valid. One baseline gap is now covered: run REQ-005 (a repeated create submission shall not create a duplicate note; a retry after a lost response returns the original note, and the same key with different content is rejected with 409). Also changed by that run: the list shows titles only (REQ-007 of that run) and the client-side search box was removed. Full text and crosswalk: `docs/runs/20261215-023242/01-requirements.md`.

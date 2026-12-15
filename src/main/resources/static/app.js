@@ -10,20 +10,44 @@
   const saveButton = document.getElementById("save");
   const cancelButton = document.getElementById("cancel");
   const alertBox = document.getElementById("alert");
+  const statusBox = document.getElementById("status");
   const emptyState = document.getElementById("empty-state");
   const list = document.getElementById("notes");
   const detail = document.getElementById("detail");
   const detailTitle = document.getElementById("detail-title");
   const detailDescription = document.getElementById("detail-description");
   const detailClose = document.getElementById("detail-close");
-  const searchInput = document.getElementById("search");
 
   let editingId = null;
   let saving = false;
   let allNotes = [];
-  let searchQuery = "";
+  // One key per create submission (REQ-005): reused for a retry, replaced after success, cancel or a 409.
+  let createKey = newKey();
 
   // All server text is written with textContent, never as HTML.
+
+  function newKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map
+      .call(bytes, function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      })
+      .join("");
+  }
+
+  function showStatus(message) {
+    statusBox.textContent = message;
+    statusBox.hidden = false;
+  }
+
+  function clearStatus() {
+    statusBox.textContent = "";
+    statusBox.hidden = true;
+  }
 
   function showAlert(message) {
     alertBox.textContent = message;
@@ -55,8 +79,8 @@
   }
 
   // Resolves to {ok, status, body}; a network failure resolves to {ok: false, status: 0}.
-  async function call(method, path, payload) {
-    const options = { method: method, headers: {} };
+  async function call(method, path, payload, headers) {
+    const options = { method: method, headers: Object.assign({}, headers) };
     if (payload !== undefined) {
       options.headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(payload);
@@ -85,30 +109,6 @@
     return describeError(result.status, result.body);
   }
 
-  function normalize(value) {
-    return String(value || "").toLowerCase().trim();
-  }
-
-  function matchesNote(note, query) {
-    const q = normalize(query);
-    if (!q) {
-      return true;
-    }
-    const title = normalize(note && note.title);
-    const description = normalize(note && note.description);
-    return title.indexOf(q) !== -1 || description.indexOf(q) !== -1;
-  }
-
-  function getVisibleNotes() {
-    const q = normalize(searchQuery);
-    if (!q) {
-      return allNotes.slice();
-    }
-    return allNotes.filter(function (note) {
-      return matchesNote(note, q);
-    });
-  }
-
   function button(label, className, handler) {
     const b = document.createElement("button");
     b.type = "button";
@@ -130,10 +130,6 @@
       title.className = "note-title";
       title.textContent = note.title;
 
-      const description = document.createElement("p");
-      description.className = "note-description";
-      description.textContent = note.description;
-
       const actions = document.createElement("div");
       actions.className = "note-actions";
       actions.appendChild(
@@ -153,12 +149,11 @@
       );
 
       item.appendChild(title);
-      item.appendChild(description);
       item.appendChild(actions);
       list.appendChild(item);
     });
     // The empty state is only shown after a successful list that is empty.
-    // It is not affected by client-side filtering.
+    // It depends only on the loaded notes list.
     emptyState.hidden = allNotes.length !== 0;
   }
 
@@ -170,7 +165,7 @@
       return false;
     }
     allNotes = result.body;
-    renderNotes(getVisibleNotes());
+    renderNotes(allNotes);
     return true;
   }
 
@@ -178,6 +173,7 @@
     editingId = null;
     form.reset();
     formHeading.textContent = "New note";
+    createKey = newKey();
   }
 
   function startEdit(id) {
@@ -188,6 +184,7 @@
       return;
     }
     clearAlert();
+    clearStatus();
     editingId = id;
     titleInput.value = note.title;
     descriptionInput.value = note.description;
@@ -197,6 +194,7 @@
 
   async function viewNote(id) {
     clearAlert();
+    clearStatus();
     const result = await call("GET", API + "/" + id);
     if (!result.ok) {
       detail.hidden = true;
@@ -217,9 +215,12 @@
       return;
     }
     clearAlert();
+    clearStatus();
     const result = await call("DELETE", API + "/" + id);
     if (!result.ok) {
       showAlert(failure(result));
+    } else {
+      showStatus("Note deleted.");
     }
     if (result.ok || result.status === 404) {
       if (detail.dataset.noteId === String(id)) {
@@ -240,19 +241,26 @@
     saving = true;
     saveButton.disabled = true;
     clearAlert();
+    clearStatus();
     try {
       const payload = { title: titleInput.value, description: descriptionInput.value };
       const wasEditing = editingId !== null;
+      // Any 2xx counts as success: 201 for a new note, 200 for a replay of the same key.
       const result = wasEditing
         ? await call("PUT", API + "/" + editingId, payload)
-        : await call("POST", API, payload);
+        : await call("POST", API, payload, { "Idempotency-Key": createKey });
       if (result.ok) {
         resetForm();
         detail.hidden = true;
+        showStatus(wasEditing ? "Note updated." : "Note created.");
         await loadNotes();
       } else {
         // Keep what the user typed so they can correct it.
         showAlert(failure(result));
+        if (!wasEditing && result.status === 409) {
+          // The key was used for different content: drop it, a resubmit gets a fresh key.
+          createKey = newKey();
+        }
         if (result.status === 404) {
           resetForm();
           await loadNotes();
@@ -267,18 +275,12 @@
   form.addEventListener("submit", save);
   cancelButton.addEventListener("click", function () {
     clearAlert();
+    clearStatus();
     resetForm();
   });
   detailClose.addEventListener("click", function () {
     detail.hidden = true;
   });
-
-  if (searchInput) {
-    searchInput.addEventListener("input", function () {
-      searchQuery = normalize(searchInput.value);
-      renderNotes(getVisibleNotes());
-    });
-  }
 
   loadNotes();
 })();

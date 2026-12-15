@@ -148,6 +148,25 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void idempotencyConflictReturns409InApiErrorShapeWithTheEarlierAttemptHint() throws Exception {
+        when(service.create(org.mockito.ArgumentMatchers.eq("key-1"), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+                .thenThrow(new org.example.notes.service.IdempotencyConflictException());
+
+        expectApiError(mvc.perform(post("/api/notes").header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY)), 409, "Conflict")
+                .andExpect(jsonPath("$.message").value(containsString("earlier attempt may already have been saved")))
+                .andExpect(jsonPath("$.message").value(containsString("check the list")));
+    }
+
+    @Test
+    void malformedIdempotencyKeyReturns400InApiErrorShape() throws Exception {
+        expectApiError(mvc.perform(post("/api/notes").header("Idempotency-Key", "bad key!")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY)), 400, "Bad Request")
+                .andExpect(jsonPath("$.message").value(containsString("Idempotency-Key")));
+    }
+
+    @Test
     void unexpectedExceptionReturns500WithGenericBodyOnly() throws Exception {
         when(service.get(1)).thenThrow(new RuntimeException("secret internal detail jdbc:h2:file"));
 

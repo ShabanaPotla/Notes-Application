@@ -1,6 +1,8 @@
 package org.example.notes.web;
 
 import org.example.notes.model.Note;
+import org.example.notes.service.CreateResult;
+import org.example.notes.service.IdempotencyConflictException;
 import org.example.notes.service.NoteNotFoundException;
 import org.example.notes.service.NoteService;
 import org.junit.jupiter.api.Test;
@@ -196,6 +198,91 @@ class NoteControllerTest {
 
         mvc.perform(get("/api/notes/0")).andExpect(status().isNotFound());
         mvc.perform(get("/api/notes/-5")).andExpect(status().isNotFound());
+    }
+
+    // ---- REQ-005 (AD-02): Idempotency-Key header ---------------------------------------------------------------
+
+    @Test
+    void createWithoutHeaderUsesTheKeylessServiceMethodAndReturns201() throws Exception {
+        when(service.create("Title", "Text")).thenReturn(new Note(5, "Title", "Text"));
+
+        mvc.perform(post("/api/notes").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isCreated());
+
+        verify(service, never()).create(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void createWithValidKeyReturns201WithLocationWhenCreated() throws Exception {
+        when(service.create("key_1-A", "Title", "Text"))
+                .thenReturn(new CreateResult(new Note(5, "Title", "Text"), true));
+
+        mvc.perform(post("/api/notes").header("Idempotency-Key", "key_1-A")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/api/notes/5"))
+                .andExpect(jsonPath("$.id").value(5));
+    }
+
+    @Test
+    void replayWithTheSameKeyReturns200WithTheNoteAndNoLocation() throws Exception {
+        when(service.create("key-1", "Title", "Text"))
+                .thenReturn(new CreateResult(new Note(5, "Title", "Text"), false));
+
+        mvc.perform(post("/api/notes").header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.title").value("Title"));
+    }
+
+    @Test
+    void sameKeyWithDifferentContentReturns409InApiErrorShape() throws Exception {
+        when(service.create(eq("key-1"), anyString(), anyString())).thenThrow(new IdempotencyConflictException());
+
+        mvc.perform(post("/api/notes").header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("earlier attempt may already have been saved")))
+                .andExpect(jsonPath("$.fieldErrors").isArray());
+    }
+
+    @Test
+    void blankOverLongOrBadlyFormedKeyReturns400AndNeverReachesTheService() throws Exception {
+        for (String bad : List.of("", " ", "a".repeat(65), "has space", "semi;colon", "ünï", "a/b", "a.b")) {
+            mvc.perform(post("/api/notes").header("Idempotency-Key", bad)
+                            .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.message").isString())
+                    .andExpect(jsonPath("$.fieldErrors").isArray());
+        }
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void keyOfExactly64CharactersIsAccepted() throws Exception {
+        String key = "k".repeat(64);
+        when(service.create(key, "Title", "Text")).thenReturn(new CreateResult(new Note(1, "Title", "Text"), true));
+
+        mvc.perform(post("/api/notes").header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void invalidBodyWithAKeyReturns400AndDoesNotReachTheService() throws Exception {
+        mvc.perform(post("/api/notes").header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"\",\"description\":\"d\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+
+        verifyNoInteractions(service);
     }
 
     @Test

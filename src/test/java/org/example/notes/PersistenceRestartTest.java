@@ -1,6 +1,7 @@
 package org.example.notes;
 
 import org.example.notes.model.Note;
+import org.example.notes.service.CreateResult;
 import org.example.notes.service.NoteService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,6 +51,26 @@ class PersistenceRestartTest {
         }
         try (ConfigurableApplicationContext third = start()) {
             assertThat(third.getBean(NoteService.class).list()).hasSize(2).contains(created);
+        }
+    }
+
+    // REQ-005 (AD-02, M-3): keys live in the file database, so a replay after a restart is still recognised.
+    @Test
+    void replayOfAKeyedCreateAfterRestartReturnsTheOriginalNoteWithoutADuplicate() {
+        CreateResult original;
+        try (ConfigurableApplicationContext first = start()) {
+            original = first.getBean(NoteService.class).create("restart-key", "Keyed", "text");
+            assertThat(original.created()).isTrue();
+        }
+
+        try (ConfigurableApplicationContext second = start()) {
+            NoteService service = second.getBean(NoteService.class);
+
+            CreateResult replay = service.create("restart-key", "Keyed", "text");
+
+            assertThat(replay.created()).isFalse();
+            assertThat(replay.note()).isEqualTo(original.note());
+            assertThat(service.list()).containsExactly(original.note());
         }
     }
 

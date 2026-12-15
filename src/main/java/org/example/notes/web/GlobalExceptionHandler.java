@@ -1,5 +1,6 @@
 package org.example.notes.web;
 
+import org.example.notes.service.IdempotencyConflictException;
 import org.example.notes.service.NoteNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(NoteNotFoundException.class)
     ResponseEntity<Object> handleNotFound(NoteNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), List.of(), new HttpHeaders());
+    }
+
+    @ExceptionHandler(InvalidIdempotencyKeyException.class)
+    ResponseEntity<Object> handleInvalidKey(InvalidIdempotencyKeyException ex) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), List.of(), new HttpHeaders());
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    ResponseEntity<Object> handleKeyConflict(IdempotencyConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), List.of(), new HttpHeaders());
     }
 
     @ExceptionHandler(Exception.class)

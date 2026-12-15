@@ -92,4 +92,20 @@ class StaticUiGuardTest {
     void errorAreaIsAnAlertRegion() throws IOException {
         assertThat(read("index.html")).contains("role=\"alert\"");
     }
+
+    // REQ-003, REQ-015, REQ-022, REQ-029 (AD-03): success text goes to its own status region, not the error alert.
+    @Test
+    void successAreaIsAStatusRegionSeparateFromTheAlertRegion() throws IOException {
+        String html = read("index.html");
+
+        var status = Pattern.compile("<[a-z]+\\b[^>]*\\bid=\"status\"[^>]*>", Pattern.CASE_INSENSITIVE).matcher(html);
+        assertThat(status.find()).as("element with id=status").isTrue();
+        assertThat(status.group()).contains("role=\"status\"").doesNotContain("role=\"alert\"")
+                .doesNotContainPattern(Pattern.compile("\\sstyle\\s*=", Pattern.CASE_INSENSITIVE));
+
+        var alert = Pattern.compile("<[a-z]+\\b[^>]*\\bid=\"alert\"[^>]*>", Pattern.CASE_INSENSITIVE).matcher(html);
+        assertThat(alert.find()).as("element with id=alert").isTrue();
+        assertThat(alert.group()).contains("role=\"alert\"").doesNotContain("role=\"status\"");
+        assertThat(html.split("role=\"alert\"", -1).length - 1).as("alert regions").isEqualTo(1);
+    }
 }

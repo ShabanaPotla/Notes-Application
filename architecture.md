@@ -119,13 +119,13 @@ Values are stored as given (no trimming); validation judges the raw value. `@Siz
 
 Single page, no navigation, no framework (REQ-008).
 - A form (title input with `maxlength=100`, description textarea with `maxlength=1000`, Save and Cancel buttons) used for both create and edit.
-- A notes list showing title and description, each with View/Edit/Delete controls. "View" (REQ-003) displays the single note fetched via `GET /api/notes/{id}` in a detail panel.
+- A notes list showing the title only (run 20261215-023242, D-2), each with View/Edit/Delete controls; View and Edit show the description. A `role="status"` region (`#status`, separate from the `role="alert"` area) shows success messages for create, update and delete. "View" (REQ-003) displays the single note fetched via `GET /api/notes/{id}` in a detail panel.
 - Empty state (BR-005): a visible element with the text "No notes yet. Create your first note." shown only when the list is empty and not on error.
 - Delete (BR-006): `window.confirm("Delete this note?")`; no request unless accepted.
 - Errors: a message area (`role="alert"`) displays the server `message` / `fieldErrors` for 400 and 404; on 404 the list is refreshed.
 - All server text is written with `textContent` (never `innerHTML`), preventing stored XSS.
 - Uses only `fetch`, `async/await`, `<dialog>`-free markup supported by the latest Chrome, Edge and Firefox (REQ-013).
-- The existing `static/*` files are rewritten for this contract, not patched (they target the previous API with idempotency headers and timestamps).
+- The existing `static/*` files were rewritten for this contract (they targeted the previous API with idempotency headers and timestamps). Update, run 20261215-023242: an optional `Idempotency-Key` header was reintroduced in a simpler form; see the addendum at the end of this document.
 
 ### 7.4 External integrations
 
@@ -134,7 +134,7 @@ None at runtime. Confluence and GitHub are used only by the SDLC framework, not 
 ## 8. Data storage design
 
 - H2 2.5.252 file database `jdbc:h2:file:./data/notes-v2` (path is a new name, see AD-07). `./data/` is already git-ignored.
-- Table `note(id BIGINT AUTO_INCREMENT PK, title VARCHAR(100) NOT NULL, description VARCHAR(1000) NOT NULL)`, checks `LENGTH(TRIM(title)) > 0` and `LENGTH(TRIM(description)) > 0`. No timestamps (BR-008).
+- Table `note(id BIGINT AUTO_INCREMENT PK, title VARCHAR(100) NOT NULL, description VARCHAR(1000) NOT NULL)` (plus the `create_request` key table, see the addendum), checks `LENGTH(TRIM(title)) > 0` and `LENGTH(TRIM(description)) > 0`. No timestamps (BR-008).
 - Schema created by `schema.sql` (`IF NOT EXISTS`), idempotent on every start; data survives restart (REQ-007). H2 closes cleanly on Spring context shutdown. No migration tool (single table, YAGNI).
 - Tests use an in-memory H2 with a unique name per context (no shared file).
 
@@ -594,3 +594,13 @@ REQ-002, REQ-003, REQ-005, REQ-006 (UI), REQ-012, REQ-013, BR-005, BR-006: Playw
 ## Approval
 
 - Status: iteration 3 submitted (Addendum 1 and Addendum 2), not approved. Gate 2 is pending; the user approves the architecture, the plan and the actual pom.xml change.
+
+## Addendum: duplicate-safe create and title-only list (run 20261215-023242)
+
+Source: `docs/runs/20261215-023242/03-architecture.md` (iteration 2), reviewed in `04-design-review.md`. This addendum supersedes the earlier statements above that idempotency was removed.
+
+- Optional `Idempotency-Key` header on `POST /api/notes` (1 to 64 characters of A-Z a-z 0-9 _ -). A first create returns 201; the same key with the same content returns 200 with the original note; the same key with different content returns 409 (standard error shape); a malformed or blank key returns 400. The body is validated before the key is used. A request without the header behaves as before.
+- New table `create_request` (key, note id, SHA-256 fingerprint of title and description, created time), created by `schema.sql` with `IF NOT EXISTS`. Keys expire after 24 hours (purge uses an injected `Clock`, supplied by `ClockConfig`) and are removed with their note.
+- `JdbcNoteRepository.insertIdempotent` writes note and key in one `TransactionTemplate` transaction; a primary-key violation is caught outside the failed transaction and the winning row is re-read in a second transaction. `NoteService.create(key, ...)` returns a `CreateResult` (note, created flag) so the controller can choose 201 or 200.
+- UI: one key per submission, kept on network or server failure, replaced after success, cancel, 404 or 409. List shows titles only; success messages appear in `#status`. The client-side search box was removed (user decision D-4).
+- Known limitation: a page reload loses the key, so a resubmit after a reload can create a second note.

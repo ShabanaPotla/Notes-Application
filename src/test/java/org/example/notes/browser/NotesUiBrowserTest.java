@@ -114,46 +114,12 @@ class NotesUiBrowserTest extends BrowserTestSupport {
             button(page.locator("#note-form"), "Save").click();
 
             assertThat(itemWithTitle(page, title)).hasCount(1);
-            assertThat(itemWithTitle(page, title)).containsText("Body of the note");
+            // REQ-007 (AD-04, Gate 2 D-2): the list shows the title only; the description is in View and Edit.
+            assertThat(itemWithTitle(page, title)).not().containsText("Body of the note");
             assertThat(page.locator("#empty-state")).isHidden();
             assertThat(page.locator("#title")).hasValue("");
             assertThat(page.locator("#description")).hasValue("");
             assertThat(page.locator("#alert")).isHidden();
-            session.assertNoBrowserErrors();
-        }
-    }
-
-    // ---- ENH-002 client-side filtering (new scenario) ----------------------------------------------------
-
-    @ParameterizedTest(name = "ENH-002 filter and clear restores full list (API-seeded), {0}")
-    @MethodSource(MATRIX)
-    void enh002ClientSideFilteringAndClearRestoresListApiSeeded(BrowserSpec spec) {
-        String title1 = uniqueTitle("filter-api-1");
-        String title2 = uniqueTitle("filter-api-2");
-
-        createNote(title1, "alpha description");
-        createNote(title2, "bravo description");
-
-        try (BrowserSession session = session(spec)) {
-            Page page = session.page;
-            page.navigate(baseUrl());
-
-            assertThat(items(page)).hasCount(2);
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-            assertThat(itemWithTitle(page, title2)).hasCount(1);
-
-            // Match only the first note by description substring.
-            page.locator("#search").fill("alpha");
-
-            assertThat(items(page)).hasCount(1);
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-            assertThat(itemWithTitle(page, title2)).hasCount(0);
-
-            page.locator("#search").fill("");
-
-            assertThat(items(page)).hasCount(2);
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-            assertThat(itemWithTitle(page, title2)).hasCount(1);
             session.assertNoBrowserErrors();
         }
     }
@@ -251,7 +217,7 @@ class NotesUiBrowserTest extends BrowserTestSupport {
             button(page.locator("#note-form"), "Save").click();
 
             assertThat(itemWithTitle(page, newTitle)).hasCount(1);
-            assertThat(itemWithTitle(page, newTitle)).containsText("new text");
+            assertThat(itemWithTitle(page, newTitle)).not().containsText("new text");
             assertThat(itemWithTitle(page, title)).hasCount(0);
             assertThat(items(page)).hasCount(1);
             assertThat(page.locator("#form-heading")).hasText("New note");
@@ -397,40 +363,6 @@ class NotesUiBrowserTest extends BrowserTestSupport {
         }
     }
 
-    // ---- ENH-002 client-side filtering --------------------------------------------------------------------
-
-    @ParameterizedTest(name = "ENH-002 filter and clear restores full list, {0}")
-    @MethodSource(MATRIX)
-    void enh002ClientSideFilteringAndClearRestoresList(BrowserSpec spec) {
-        String title1 = uniqueTitle("filter-match");
-        String title2 = uniqueTitle("filter-other");
-        try (BrowserSession session = session(spec)) {
-            Page page = session.page;
-            page.navigate(baseUrl());
-
-            fillForm(page, title1, "first description");
-            button(page.locator("#note-form"), "Save").click();
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-
-            fillForm(page, title2, "second description");
-            button(page.locator("#note-form"), "Save").click();
-            assertThat(itemWithTitle(page, title2)).hasCount(1);
-
-            page.locator("#search").fill(title1);
-
-            assertThat(items(page)).hasCount(1);
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-            assertThat(itemWithTitle(page, title2)).hasCount(0);
-
-            page.locator("#search").fill("");
-
-            assertThat(items(page)).hasCount(2);
-            assertThat(itemWithTitle(page, title1)).hasCount(1);
-            assertThat(itemWithTitle(page, title2)).hasCount(1);
-            session.assertNoBrowserErrors();
-        }
-    }
-
     // ---- stored XSS ----------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "HTML-looking text is shown as text, {0}")
@@ -506,5 +438,215 @@ class NotesUiBrowserTest extends BrowserTestSupport {
     @MethodSource(MATRIX)
     void failedDeleteWithNetworkErrorShowsCouldNotReachTheServer(BrowserSpec spec) {
         failedDeleteKeepsDetailAndEditForm(spec, true);
+    }
+
+    // ---- success messages (REQ-003, REQ-015, REQ-022; AD-03) -------------------------------------------------
+
+    @ParameterizedTest(name = "success messages in the status region, {0}")
+    @MethodSource(MATRIX)
+    void createUpdateAndDeleteShowASuccessMessageInTheStatusRegionNotTheAlert(BrowserSpec spec) {
+        String title = uniqueTitle("status");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.onDialog(dialog -> dialog.accept());
+            page.navigate(baseUrl());
+            Locator status = page.locator("#status");
+            assertThat(status).isHidden();
+
+            fillForm(page, title, "text");
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(status).isVisible();
+            assertThat(status).hasText("Note created.");
+            assertThat(page.locator("#alert")).isHidden();
+
+            button(itemWithTitle(page, title), "Edit").click();
+            assertThat(status).isHidden();
+            fillForm(page, title + "-2", "text 2");
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(status).hasText("Note updated.");
+            assertThat(page.locator("#alert")).isHidden();
+
+            button(itemWithTitle(page, title + "-2"), "Delete").click();
+            assertThat(status).hasText("Note deleted.");
+            assertThat(page.locator("#alert")).isHidden();
+            assertThat(items(page)).hasCount(0);
+
+            fillForm(page, "x", "y");
+            button(page.locator("#note-form"), "Cancel").click();
+            assertThat(status).isHidden();
+            session.assertNoBrowserErrors();
+        }
+    }
+
+    @ParameterizedTest(name = "an error is not announced as success, {0}")
+    @MethodSource(MATRIX)
+    void aValidationErrorShowsInTheAlertAndNotInTheStatusRegion(BrowserSpec spec) {
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.navigate(baseUrl());
+
+            fillForm(page, "   ", "d");
+            button(page.locator("#note-form"), "Save").click();
+
+            assertThat(page.locator("#alert")).isVisible();
+            assertThat(page.locator("#status")).isHidden();
+            session.assertNoBrowserErrors(400);
+        }
+    }
+
+    // ---- title-only list (REQ-007, REQ-008, REQ-012; AD-04) --------------------------------------------------
+
+    @ParameterizedTest(name = "list shows titles only, description in view and edit, {0}")
+    @MethodSource(MATRIX)
+    void listShowsTheTitleOnlyWhileViewAndEditShowTheDescription(BrowserSpec spec) {
+        String title = uniqueTitle("titleonly");
+        createNote(title, "hidden-in-list-text");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.navigate(baseUrl());
+
+            assertThat(itemWithTitle(page, title).locator(".note-title")).hasText(title);
+            assertThat(itemWithTitle(page, title)).not().containsText("hidden-in-list-text");
+            assertThat(page.locator("#notes .note-description")).hasCount(0);
+
+            button(itemWithTitle(page, title), "View").click();
+            assertThat(page.locator("#detail-description")).hasText("hidden-in-list-text");
+
+            button(itemWithTitle(page, title), "Edit").click();
+            assertThat(page.locator("#description")).hasValue("hidden-in-list-text");
+            session.assertNoBrowserErrors();
+        }
+    }
+
+    // ---- REQ-017 / REQ-023 through the UI ---------------------------------------------------------------------
+
+    @ParameterizedTest(name = "saving an edit of a note deleted elsewhere, {0}")
+    @MethodSource(MATRIX)
+    void savingAnEditOfANoteDeletedElsewhereShowsAnErrorResetsTheFormAndReloads(BrowserSpec spec) {
+        String title = uniqueTitle("edit-gone");
+        long id = createNote(title, "text");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.navigate(baseUrl());
+            button(itemWithTitle(page, title), "Edit").click();
+            assertThat(page.locator("#form-heading")).hasText("Edit note");
+            assertThat(api("DELETE", "/api/notes/" + id, null).statusCode()).isEqualTo(204);
+
+            fillForm(page, title + "-changed", "changed");
+            button(page.locator("#note-form"), "Save").click();
+
+            assertThat(page.locator("#alert")).isVisible();
+            assertThat(page.locator("#alert")).containsText("Note " + id + " not found");
+            assertThat(page.locator("#form-heading")).hasText("New note");
+            assertThat(page.locator("#title")).hasValue("");
+            assertThat(items(page)).hasCount(0);
+            assertThat(page.locator("#empty-state")).isVisible();
+            assertThat(page.locator("#status")).isHidden();
+            session.assertNoBrowserErrors(404);
+        }
+    }
+
+    @ParameterizedTest(name = "deleting a note already deleted elsewhere, {0}")
+    @MethodSource(MATRIX)
+    void deletingANoteDeletedElsewhereShowsAnErrorAndReloadsTheList(BrowserSpec spec) {
+        String title = uniqueTitle("delete-gone");
+        long id = createNote(title, "text");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            page.onDialog(dialog -> dialog.accept());
+            page.navigate(baseUrl());
+            assertThat(itemWithTitle(page, title)).hasCount(1);
+            assertThat(api("DELETE", "/api/notes/" + id, null).statusCode()).isEqualTo(204);
+
+            button(itemWithTitle(page, title), "Delete").click();
+
+            assertThat(page.locator("#alert")).isVisible();
+            assertThat(page.locator("#alert")).containsText("Note " + id + " not found");
+            assertThat(items(page)).hasCount(0);
+            assertThat(page.locator("#empty-state")).isVisible();
+            assertThat(page.locator("#status")).isHidden();
+            session.assertNoBrowserErrors(404);
+        }
+    }
+
+    // ---- REQ-005 server-side idempotency through the UI (AD-02, B-1, N-4) -------------------------------------
+
+    // Simulates a lost response: the request reaches the server and is stored, but the browser never gets the answer.
+    private static AtomicBoolean loseTheFirstCreateResponse(Page page, List<String> sentKeys) {
+        AtomicBoolean pending = new AtomicBoolean(true);
+        page.route("**/api/notes", route -> {
+            if ("POST".equals(route.request().method())) {
+                sentKeys.add(route.request().headers().get("idempotency-key"));
+                if (pending.getAndSet(false)) {
+                    route.fetch();
+                    route.abort();
+                    return;
+                }
+            }
+            route.resume();
+        });
+        return pending;
+    }
+
+    @ParameterizedTest(name = "retry after a lost response creates one note, {0}")
+    @MethodSource(MATRIX)
+    void retryAfterALostResponseCreatesExactlyOneNote(BrowserSpec spec) {
+        String title = uniqueTitle("lost");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            List<String> sentKeys = new ArrayList<>();
+            loseTheFirstCreateResponse(page, sentKeys);
+            page.navigate(baseUrl());
+            fillForm(page, title, "once");
+
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(page.locator("#alert")).containsText("Could not reach the server.");
+            assertThat(page.locator("#title")).hasValue(title);
+            assertThat(noteIds()).hasSize(1);
+
+            button(page.locator("#note-form"), "Save").click();
+
+            assertThat(page.locator("#status")).hasText("Note created.");
+            assertThat(itemWithTitle(page, title)).hasCount(1);
+            assertThat(noteIds()).hasSize(1);
+            assertThat(sentKeys).hasSize(2);
+            assertThat(sentKeys.get(0)).isNotBlank().isEqualTo(sentKeys.get(1));
+            assertThat(page.locator("#title")).hasValue("");
+        }
+    }
+
+    @ParameterizedTest(name = "edit after a lost response gets 409, key dropped, resubmit works, {0}")
+    @MethodSource(MATRIX)
+    void editedResubmitAfterALostResponseGets409ThenSucceedsWithAFreshKey(BrowserSpec spec) {
+        String title = uniqueTitle("conflict");
+        try (BrowserSession session = session(spec)) {
+            Page page = session.page;
+            List<String> sentKeys = new ArrayList<>();
+            loseTheFirstCreateResponse(page, sentKeys);
+            page.navigate(baseUrl());
+            fillForm(page, title, "first text");
+            button(page.locator("#note-form"), "Save").click();
+            assertThat(page.locator("#alert")).containsText("Could not reach the server.");
+
+            page.locator("#description").fill("edited text");
+            button(page.locator("#note-form"), "Save").click();
+
+            assertThat(page.locator("#alert")).isVisible();
+            assertThat(page.locator("#alert")).containsText("earlier attempt may already have been saved");
+            assertThat(page.locator("#title")).hasValue(title);
+            assertThat(page.locator("#description")).hasValue("edited text");
+            assertThat(noteIds()).hasSize(1);
+
+            button(page.locator("#note-form"), "Save").click();
+
+            assertThat(page.locator("#status")).hasText("Note created.");
+            assertThat(page.locator("#alert")).isHidden();
+            assertThat(itemWithTitle(page, title)).hasCount(2);
+            assertThat(noteIds()).hasSize(2);
+            assertThat(sentKeys).hasSize(3);
+            assertThat(sentKeys.get(2)).isNotEqualTo(sentKeys.get(0));
+            assertThat(sentKeys.get(1)).isEqualTo(sentKeys.get(0));
+            // No assertNoBrowserErrors here: the aborted first response is deliberate and browsers log it.
+        }
     }
 }

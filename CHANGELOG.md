@@ -2,6 +2,32 @@
 
 All notable changes to the Notes Application are recorded here.
 
+## [Unreleased] - Duplicate-safe create and title-only list, run 20261215-023242
+
+### Added
+- Server-side duplicate protection for create: optional `Idempotency-Key` header
+  (1 to 64 characters of A-Z a-z 0-9 _ -). Same key and same content returns the
+  original note with 200; same key with different content returns 409; a malformed
+  key returns 400; a first create returns 201. Keys are stored in a new table
+  (created with IF NOT EXISTS), expire after 24 hours and are removed with their note.
+- The web page sends one key per create submission and reuses it after a network or
+  server failure, so a retried or double-submitted create does not add a second note.
+- A `#status` region shows success messages for create, update and delete.
+- Tests: 303 automated tests in total (including 80 Playwright browser executions).
+
+### Changed
+- The note list shows titles only; View and Edit show the description.
+- The `Idempotency-Key` header and 409 response described as removed in the previous
+  entry are reintroduced in a simpler form.
+
+### Removed
+- The client-side search box, its styles and its tests (user decision D-4).
+
+### Notes
+- `pom.xml` and dependencies are unchanged; gson remains declared but unused.
+- Known limitations: see the pull request description.
+
+
 ## [Unreleased] - Spring Boot rebuild, run 20261210-140013 (project version 1.0-SNAPSHOT)
 
 Nothing has been released, tagged or published. The earlier JDK-server build described in the next section is replaced by this one.

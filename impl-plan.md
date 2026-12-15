@@ -417,3 +417,7 @@ Suggested commits: one per task or logical group; TASK-002 and TASK-003 are sepa
 
 - Status: submitted, awaiting Gate 2. The orchestrator must obtain explicit user approval of this plan, the architecture and the decisions D1 to D8 before the `developer` starts.
 - Next agent after Gate 2: `developer`.
+
+---
+
+Update (run 20261215-023242): P-06 above (idempotency tests intentionally removed) no longer holds. Duplicate-safe create was reintroduced and covered by new tests; see `docs/runs/20261215-023242/05-plan.md` and `06-implementation.md`.

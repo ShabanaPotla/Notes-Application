@@ -11,6 +11,7 @@
   <main>
     <h1>Notes</h1>
 
+    <div id="status" class="status" role="status" hidden></div>
     <div id="alert" class="alert" role="alert" hidden></div>
 
     <form id="note-form" novalidate>
@@ -34,8 +35,6 @@
 
     <section aria-label="Your notes">
       <h2>Your notes</h2>
-      <label for="search">Search notes</label>
-      <input id="search" name="search" type="search" placeholder="Search notes" autocomplete="off">
       <p id="empty-state" class="empty" hidden>No notes yet. Create your first note.</p>
       <ul id="notes" class="notes"></ul>
     </section>

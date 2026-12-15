@@ -1,0 +1,35 @@
+{
+  "run_id": "20261215-023242",
+  "project": "Notes Application",
+  "created": "2026-12-15",
+  "current_stage": "gate3_github_release_approval",
+  "previous_stage": "verification_release",
+  "stage_status": "awaiting_user_approval",
+  "overall_status": "in_progress",
+  "stages": {
+    "requirements_ingest": {"status": "completed", "artifact": "01-source-index.md"},
+    "requirements_analysis": {"status": "approved", "artifact": "01-requirements.md"},
+    "architecture": {"status": "completed", "artifact": "03-architecture.md"},
+    "design_review": {"status": "approved_iter2", "artifact": "04-design-review.md", "iterations": 2, "max_iterations": 3},
+    "implementation_planning": {"status": "approved", "artifact": "05-plan.md"},
+    "implementation": {"status": "completed", "artifact": "06-implementation.md"},
+    "code_review": {"status": "approved_iter1", "artifact": "07-code-review.md", "iterations": 1, "max_iterations": 3},
+    "verification_release": {"status": "partially_passed_pr_package_prepared", "artifacts": ["08-verification.md","09-pr-package.md"]}
+  },
+  "approvals": {
+    "gate1_requirements": "approved_2026-12-15_defaults_for_Q-001_to_Q-010",
+    "gate2_architecture_and_plan": "approved_2026-12-15_D1=A_D2=title-only_D3=keep-gson; D4=remove-search-box_D5=n/a (user: "i don't want search as of now just crud only")",
+    "gate3_github_release": "partially_authorized_2026-12-15: push to new branch claude-project, update root docs and CHANGELOG, include run dir, fix app.js comment; NO PR"
+  },
+  "artifacts": {},
+  "iteration_count": 0,
+  "failures_and_retries": ["code-reviewer iteration 1 stalled (no progress 600s, no artifact); retry once after TASK-020 so the review covers the final code"],
+  "decisions": [
+    "Gate 3 user reply 2026-12-15: push to a new branch (user wrote \"claude project\"; git name claude-project), update root docs and CHANGELOG.md in the same commit, fix stale app.js comment (comment-only), include docs/runs/20261215-023242/, NO pull request. Final authorization of the push is exercised by the main session.",
+    "2026-12-15 user: D-4 = remove the search box (TASK-020); D-5 not applicable (TASK-019 not run). Scope limited to TASK-020 as defined in 05-plan.md; anything beyond is flagged, not expanded.",
+    "Gate 2 approved 2026-12-15: D-1=Option A server-side key, D-2=title-only list, D-3=keep gson (TASK-021 not run). D-4 (search box) and D-5 (search scope) NOT stated by user: pending; TASK-019 and TASK-020 held; no search behaviour change. TASK-018 (Option B) not run.",
+    "Prior runs found: 20261124-191246, 20261201-133702, 20261210-140013. A reverted run 20261214-150600 exists only in git history. None reused.",
+    "Root documents (requirements.md etc.) belong to run 20261210-140013 and will be replaced only after Gate approvals."
+  ],
+  "next_action": "Main session performs git add/commit/push to branch claude-project after showing final diff. No PR."
+}

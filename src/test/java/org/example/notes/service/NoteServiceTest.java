@@ -103,6 +103,93 @@ class NoteServiceTest {
                 .isInstanceOfSatisfying(NoteNotFoundException.class, e -> assertThat(e.getId()).isEqualTo(99));
     }
 
+    // ---- REQ-005 (AD-02): idempotent create ----------------------------------------------------------------
+
+    @Test
+    void keyedCreateStoresNoteAndReportsCreated() {
+        CreateResult result = service.create("key-1", "t", "d");
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.note().title()).isEqualTo("t");
+        assertThat(service.list()).containsExactly(result.note());
+    }
+
+    @Test
+    void replayWithSameKeyAndContentReturnsTheSameNoteWithoutCreatingAnother() {
+        CreateResult first = service.create("key-1", "t", "d");
+
+        CreateResult replay = service.create("key-1", "t", "d");
+
+        assertThat(replay.created()).isFalse();
+        assertThat(replay.note()).isEqualTo(first.note());
+        assertThat(service.list()).hasSize(1);
+    }
+
+    @Test
+    void differentKeysCreateSeparateNotesEvenWithSameContent() {
+        CreateResult a = service.create("key-a", "t", "d");
+        CreateResult b = service.create("key-b", "t", "d");
+
+        assertThat(a.created()).isTrue();
+        assertThat(b.created()).isTrue();
+        assertThat(a.note().id()).isNotEqualTo(b.note().id());
+        assertThat(service.list()).hasSize(2);
+    }
+
+    @Test
+    void sameKeyWithDifferentContentIsAConflictAndStoresNothing() {
+        service.create("key-1", "t", "d");
+
+        assertThatThrownBy(() -> service.create("key-1", "t", "changed"))
+                .isInstanceOf(IdempotencyConflictException.class)
+                .hasMessageContaining("earlier attempt may already have been saved");
+        assertThatThrownBy(() -> service.create("key-1", "other", "d"))
+                .isInstanceOf(IdempotencyConflictException.class);
+        assertThat(service.list()).hasSize(1);
+    }
+
+    @Test
+    void createWithoutKeyUsesThePlainPathAndAlwaysCreates() {
+        Note a = service.create("t", "d");
+        Note b = service.create("t", "d");
+
+        assertThat(a.id()).isNotEqualTo(b.id());
+        assertThat(service.list()).hasSize(2);
+    }
+
+    @Test
+    void replayAfterTheNoteWasEditedReturnsTheCurrentlyStoredNote() {
+        CreateResult first = service.create("key-1", "t", "d");
+        service.update(first.note().id(), "edited", "edited text");
+
+        CreateResult replay = service.create("key-1", "t", "d");
+
+        assertThat(replay.created()).isFalse();
+        assertThat(replay.note()).isEqualTo(new Note(first.note().id(), "edited", "edited text"));
+    }
+
+    @Test
+    void blankOrMissingKeyIsRejectedByTheKeyedCreate() {
+        assertThatThrownBy(() -> service.create(null, "t", "d")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create("  ", "t", "d")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(service.list()).isEmpty();
+    }
+
+    @Test
+    void fingerprintIsLowercaseHexSha256AndSeparatesTitleFromDescription() {
+        assertThat(NoteService.fingerprint("a", "b")).matches("[0-9a-f]{64}");
+        assertThat(NoteService.fingerprint("a", "b")).isEqualTo(NoteService.fingerprint("a", "b"));
+        assertThat(NoteService.fingerprint("ab", "c")).isNotEqualTo(NoteService.fingerprint("a", "bc"));
+    }
+
+    @Test
+    void keyedCreateRepositoryFailureIsNotHidden() {
+        IllegalStateException failure = new IllegalStateException("database down");
+        repository.failWith(failure);
+
+        assertThatThrownBy(() -> service.create("key-1", "t", "d")).isSameAs(failure);
+    }
+
     @Test
     void repositoryFailureIsNotHidden() {
         IllegalStateException failure = new IllegalStateException("database down");

@@ -313,3 +313,7 @@ Open:
 ### 10.9 Final recommendation (iteration 2)
 
 Approve with conditions. The six Major findings from iteration 1 are resolved at design level; the Boot 4.2.0 proposal is coherent and its version claims match the BOM I inspected; the filter and CSP design is sound; automated-only testing is adequate for the backend and, with the approved Playwright dependency, for the UI once the architecture is updated (N-01). No Blocking findings. Next agent: `architect` for the small errata and Playwright edits (before Gate 2 is requested; no further review iteration needed unless the design changes), then `implementation-planner`.
+
+---
+
+Update (run 20261215-023242): the idempotency table mentioned in F-07 was reintroduced in a simpler form (optional `Idempotency-Key` header, 24-hour key table, 409 on conflicting content). See `docs/runs/20261215-023242/04-design-review.md` for that review (approved at iteration 2).

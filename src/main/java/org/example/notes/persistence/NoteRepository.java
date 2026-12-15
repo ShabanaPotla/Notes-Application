@@ -11,6 +11,12 @@ public interface NoteRepository {
     /** Stores a new note and returns it with its generated id. */
     Note insert(String title, String description);
 
+    /**
+     * Stores a note together with its idempotency key atomically. When the key is already known the existing note and
+     * the stored fingerprint are returned with created=false and nothing new is stored.
+     */
+    IdempotentInsert insertIdempotent(String key, String fingerprint, String title, String description);
+
     /** All notes, newest first (highest id first). Empty list when there are none. */
     List<Note> findAll();
 

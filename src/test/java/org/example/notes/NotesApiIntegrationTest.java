@@ -273,6 +273,86 @@ class NotesApiIntegrationTest {
         assertThat(call("GET", "/", null).body()).contains("<title>Notes</title>");
     }
 
+    // ---- REQ-005 (AD-02): Idempotency-Key end to end ---------------------------------------------------------
+
+    private HttpResponse<String> createWithKey(String key, String body) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/notes"))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", key)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void createWithoutKeyStillReturns201EachTime() throws Exception {
+        long first = create("same", "content");
+        long second = create("same", "content");
+
+        assertThat(first).isNotEqualTo(second);
+        assertThat(listedTitles()).hasSize(2);
+    }
+
+    @Test
+    void retryWithTheSameKeyReturns200AndTheSameNoteWithoutADuplicate() throws Exception {
+        HttpResponse<String> first = createWithKey("retry-key-1", body("Once", "text"));
+        HttpResponse<String> retry = createWithKey("retry-key-1", body("Once", "text"));
+
+        assertThat(first.statusCode()).isEqualTo(201);
+        assertThat(retry.statusCode()).isEqualTo(200);
+        assertThat(tree(retry).get("id").asLong()).isEqualTo(tree(first).get("id").asLong());
+        assertThat(retry.headers().firstValue("Location")).isEmpty();
+        assertThat(listedTitles()).containsExactly("Once");
+    }
+
+    @Test
+    void sameContentWithDifferentKeysCreatesTwoNotes() throws Exception {
+        assertThat(createWithKey("key-a", body("Twin", "text")).statusCode()).isEqualTo(201);
+        assertThat(createWithKey("key-b", body("Twin", "text")).statusCode()).isEqualTo(201);
+
+        assertThat(listedTitles()).containsExactly("Twin", "Twin");
+    }
+
+    @Test
+    void sameKeyWithDifferentContentReturns409AndStoresNothingNew() throws Exception {
+        assertThat(createWithKey("conflict-key", body("Original", "text")).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> conflict = createWithKey("conflict-key", body("Original", "edited"));
+
+        assertApiError(conflict, 409, null);
+        assertThat(tree(conflict).get("message").asString()).contains("earlier attempt may already have been saved");
+        assertThat(listedTitles()).containsExactly("Original");
+    }
+
+    @Test
+    void malformedKeysReturn400AndStoreNothing() throws Exception {
+        for (String bad : List.of("a".repeat(65), "bad key", "semi;colon", "a/b")) {
+            assertApiError(createWithKey(bad, body("t", "d")), 400, null);
+        }
+        assertThat(listedTitles()).isEmpty();
+    }
+
+    @Test
+    void invalidBodyWithAKeyDoesNotConsumeTheKey() throws Exception {
+        assertApiError(createWithKey("reusable-key", "{\"title\":\"\",\"description\":\"d\"}"), 400, "title");
+
+        HttpResponse<String> valid = createWithKey("reusable-key", body("Fine", "d"));
+
+        assertThat(valid.statusCode()).isEqualTo(201);
+        assertThat(listedTitles()).containsExactly("Fine");
+    }
+
+    @Test
+    void deletingTheNoteReleasesItsKey() throws Exception {
+        HttpResponse<String> first = createWithKey("release-key", body("Gone", "text"));
+        assertThat(call("DELETE", "/api/notes/" + tree(first).get("id").asLong(), null).statusCode()).isEqualTo(204);
+
+        HttpResponse<String> again = createWithKey("release-key", body("Gone", "text"));
+
+        assertThat(again.statusCode()).isEqualTo(201);
+        assertThat(listedTitles()).containsExactly("Gone");
+    }
+
     @Test
     void apiResponsesAreNotCached() throws Exception {
         assertThat(call("GET", "/api/notes", null).headers().firstValue("Cache-Control")).contains("no-store");
