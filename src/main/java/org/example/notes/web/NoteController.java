@@ -2,6 +2,7 @@ package org.example.notes.web;
 
 import jakarta.validation.Valid;
 import org.example.notes.model.Note;
+import org.example.notes.model.NoteSummary;
 import org.example.notes.service.CreateResult;
 import org.example.notes.service.NoteService;
 import org.springframework.http.HttpStatus;
@@ -21,7 +22,16 @@ import java.net.URI;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** HTTP mapping for notes. No business logic: validation is declarative, rules live in the service. */
+/**
+ * HTTP mapping for notes (REQ-001..REQ-028 API side). No business logic: validation is declarative, rules live in the
+ * service.
+ *
+ * <p>Create check order (architecture section 7, C-7). Do NOT add the class-level Spring validation annotation to
+ * this class and do NOT put a constraint annotation on any parameter: Spring's method validation would then replace
+ * {@code MethodArgumentNotValidException} and the per-field errors (REQ-026) would be lost. The header is bound with
+ * {@code required = false} so that a missing key never fails argument resolution before the body is validated
+ * (REQ-027). The key is checked explicitly, as the first statement of {@link #create}.
+ */
 @RestController
 @RequestMapping("/api/notes")
 public class NoteController {
@@ -37,26 +47,21 @@ public class NoteController {
 
     @PostMapping
     public ResponseEntity<Note> create(
-            @RequestHeader(name = IDEMPOTENCY_KEY_HEADER, required = false) String idempotencyKey,
-            @Valid @RequestBody NoteRequest request) {
-        // The body is already validated here, so an invalid request can never consume a key.
-        if (idempotencyKey == null) {
-            Note note = service.create(request.title(), request.description());
-            return created(note);
-        }
-        if (!IDEMPOTENCY_KEY_PATTERN.matcher(idempotencyKey).matches()) {
+            @Valid @RequestBody NoteRequest request,
+            @RequestHeader(name = IDEMPOTENCY_KEY_HEADER, required = false) String idempotencyKey) {
+        // The body is already validated here, so an invalid request can never consume a key (REQ-027).
+        if (idempotencyKey == null || !IDEMPOTENCY_KEY_PATTERN.matcher(idempotencyKey).matches()) {
             throw new InvalidIdempotencyKeyException();
         }
         CreateResult result = service.create(idempotencyKey, request.title(), request.description());
-        return result.created() ? created(result.note()) : ResponseEntity.ok(result.note());
-    }
-
-    private static ResponseEntity<Note> created(Note note) {
-        return ResponseEntity.created(URI.create("/api/notes/" + note.id())).body(note);
+        if (result.created()) {
+            return ResponseEntity.created(URI.create("/api/notes/" + result.note().id())).body(result.note());
+        }
+        return ResponseEntity.ok(result.note());
     }
 
     @GetMapping
-    public List<Note> list() {
+    public List<NoteSummary> list() {
         return service.list();
     }
 
@@ -67,6 +72,7 @@ public class NoteController {
 
     @PutMapping("/{id}")
     public Note update(@PathVariable("id") long id, @Valid @RequestBody NoteRequest request) {
+        // Body validation ran during argument resolution, before this existence check (REQ-027, BR-004).
         return service.update(id, request.title(), request.description());
     }
 

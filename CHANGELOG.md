@@ -2,6 +2,41 @@
 
 All notable changes to the Notes Application are recorded here.
 
+## [Unreleased] - Rebuild against REQ-001..REQ-034, run 20261218-115807
+
+### Added
+- Rebuilt Notes application (create, view, update, delete, validation, H2 persistence)
+  traced to REQ-001..REQ-034, with a rebuilt single-page UI.
+- `model/NoteSummary` record `(id, title)`: the list returns titles only, newest first.
+- Mandatory `Idempotency-Key` header on create (1 to 64 characters of A-Z a-z 0-9 _ -).
+  A missing or malformed key returns 400. Same key and same content returns the stored
+  note with 200; same key with different content returns 409; a first create returns 201
+  with a `Location` header.
+- Edit pre-fill guard: the form is locked until the note loads, and a stale response is ignored.
+- Accessible names for list buttons ("View note: <title>", "Edit note: ...", "Delete note: ...").
+- Server error logging by exception class name only (no note text, no SQL, no messages).
+- Tests: 256 non-browser tests and 112 Playwright browser executions (Chromium engine,
+  Firefox, Edge channel, Chrome channel); performance test for REQ-030.
+
+### Changed
+- Request fingerprint encoding changed (D-17). A create retried with a key issued by the
+  previous version returns 409 instead of a 200 replay (R-12).
+- Unsupported content type returns 415 (was 400) (D-9).
+- JSON coercion is loose: `{"title": 123}` is stored as the text "123" (still validated) (D-8).
+- Values made only of invisible format or control characters (for example U+200B, U+FEFF,
+  U+0000) are rejected as blank (D-16).
+- Integrity violations that escape validation return 500 (D-15).
+- `application.properties`, `schema.sql`, `LocalRequestFilter`: comments or Javadoc only.
+
+### Removed
+- `ClockConfig` and the 24-hour key purge; keys are now removed together with their note (D-5).
+- `JsonConfig` (strict JSON coercion) and its test `StrictJsonTest` (D-8).
+- The unkeyed create path (D-4).
+
+### Notes
+- `pom.xml`, Java release, dependencies and `data/` are unchanged; gson remains declared but unused.
+- Known limitations: see the pull request description (CR-010, CR-011, CR-012, R-12, and others).
+
 ## [Unreleased] - Duplicate-safe create and title-only list, run 20261215-023242
 
 ### Added

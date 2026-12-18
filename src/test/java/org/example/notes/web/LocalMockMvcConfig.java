@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * Makes every MockMvc request look like a request to {@code 127.0.0.1:8080}, so tests that are not about
- * {@link LocalRequestFilter} pass its Host check. MockMvc sends no Host header on its own.
+ * {@link LocalRequestFilter} pass its Host check (CON-001). MockMvc sends no Host header on its own.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class LocalMockMvcConfig {

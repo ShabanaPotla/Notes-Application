@@ -11,7 +11,10 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A fresh browser context and page with listeners that collect console errors, page errors and requests. */
+/**
+ * A fresh browser context and page with listeners that collect console errors, page errors and requests (REQ-031: a
+ * console error fails a test; REQ-034).
+ */
 final class BrowserSession implements AutoCloseable {
 
     final BrowserContext context;

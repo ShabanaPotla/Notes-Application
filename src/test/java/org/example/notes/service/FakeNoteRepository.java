@@ -1,10 +1,12 @@
 package org.example.notes.service;
 
 import org.example.notes.model.Note;
+import org.example.notes.model.NoteSummary;
 import org.example.notes.persistence.IdempotentInsert;
 import org.example.notes.persistence.NoteRepository;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +16,8 @@ import java.util.TreeMap;
 class FakeNoteRepository implements NoteRepository {
 
     private final Map<Long, Note> notes = new TreeMap<>();
+    private final Map<String, Long> keyToNoteId = new HashMap<>();
+    private final Map<String, String> keyToFingerprint = new HashMap<>();
     private long nextId = 1;
     private RuntimeException failure;
 
@@ -28,33 +32,26 @@ class FakeNoteRepository implements NoteRepository {
     }
 
     @Override
-    public Note insert(String title, String description) {
-        checkFailure();
-        Note note = new Note(nextId++, title, description);
-        notes.put(note.id(), note);
-        return note;
-    }
-
-    private final Map<String, Long> keyToNoteId = new java.util.HashMap<>();
-    private final Map<String, String> keyToFingerprint = new java.util.HashMap<>();
-
-    @Override
     public IdempotentInsert insertIdempotent(String key, String fingerprint, String title, String description) {
         checkFailure();
         Long existingId = keyToNoteId.get(key);
         if (existingId != null && notes.containsKey(existingId)) {
             return new IdempotentInsert(notes.get(existingId), false, keyToFingerprint.get(key));
         }
-        Note note = insert(title, description);
+        Note note = new Note(nextId++, title, description);
+        notes.put(note.id(), note);
         keyToNoteId.put(key, note.id());
         keyToFingerprint.put(key, fingerprint);
         return new IdempotentInsert(note, true, fingerprint);
     }
 
     @Override
-    public List<Note> findAll() {
+    public List<NoteSummary> findAllSummaries() {
         checkFailure();
-        List<Note> all = new ArrayList<>(notes.values());
+        List<NoteSummary> all = new ArrayList<>();
+        for (Note note : notes.values()) {
+            all.add(new NoteSummary(note.id(), note.title()));
+        }
         java.util.Collections.reverse(all);
         return all;
     }

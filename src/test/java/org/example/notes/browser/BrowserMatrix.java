@@ -6,7 +6,10 @@ import org.opentest4j.TestAbortedException;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
-/** The browsers every UI test runs on, and the launch policy: required browsers fail loudly, optional ones skip. */
+/**
+ * The browsers every UI test runs on, and the launch policy (REQ-034, D-13, Q-010): a required browser that cannot
+ * launch fails loudly, an optional one is a recorded skip.
+ */
 public final class BrowserMatrix {
 
     private BrowserMatrix() {

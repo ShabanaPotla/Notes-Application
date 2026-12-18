@@ -1,6 +1,7 @@
 package org.example.notes.persistence;
 
 import org.example.notes.model.Note;
+import org.example.notes.model.NoteSummary;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -9,45 +10,41 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-/** {@link NoteRepository} on {@link JdbcClient}. Parameterised SQL only. */
+/**
+ * {@link NoteRepository} on {@link JdbcClient}. Parameterised SQL only (REQ-031, REQ-033). No purge job and no clock
+ * bean: key rows are removed with their note by cascade (D-5).
+ */
 @Repository
 public class JdbcNoteRepository implements NoteRepository {
 
-    /** Idempotency keys older than this are purged when a new key is stored. */
-    static final Duration KEY_RETENTION = Duration.ofHours(24);
-
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
-    private final Clock clock;
 
-    public JdbcNoteRepository(JdbcClient jdbc, PlatformTransactionManager transactionManager, Clock clock) {
+    public JdbcNoteRepository(JdbcClient jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
-        this.clock = clock;
     }
 
     @Override
     public IdempotentInsert insertIdempotent(String key, String fingerprint, String title, String description) {
-        // Two attempts: the second only runs when the winning row vanished (deleted) between the failed insert and
-        // the re-read.
+        // Two attempts: the second only runs when the winning row vanished (its note was deleted) between the failed
+        // insert and the re-read.
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                // Transaction 1: purge, note and key row together. A duplicate key rolls back the whole transaction.
+                // Transaction 1: note row and key row together. A duplicate key rolls back the whole transaction.
                 return transactions.execute(status -> {
-                    purgeExpiredKeys();
-                    Note note = insert(title, description);
+                    Note note = insertNote(title, description);
                     jdbc.sql("INSERT INTO create_request (request_key, note_id, request_fingerprint, created_at) "
                                     + "VALUES (:key, :noteId, :fingerprint, :createdAt)")
                             .param("key", key)
                             .param("noteId", note.id())
                             .param("fingerprint", fingerprint)
-                            .param("createdAt", LocalDateTime.now(clock))
+                            .param("createdAt", LocalDateTime.now(ZoneOffset.UTC))
                             .update();
                     return new IdempotentInsert(note, true, fingerprint);
                 });
@@ -59,13 +56,8 @@ public class JdbcNoteRepository implements NoteRepository {
                 }
             }
         }
+        // The message carries no note text.
         throw new IllegalStateException("Idempotency key could neither be stored nor found");
-    }
-
-    private void purgeExpiredKeys() {
-        jdbc.sql("DELETE FROM create_request WHERE created_at < :cutoff")
-                .param("cutoff", LocalDateTime.now(clock).minus(KEY_RETENTION))
-                .update();
     }
 
     private Optional<IdempotentInsert> findByKey(String key) {
@@ -78,8 +70,7 @@ public class JdbcNoteRepository implements NoteRepository {
                 .optional();
     }
 
-    @Override
-    public Note insert(String title, String description) {
+    private Note insertNote(String title, String description) {
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.sql("INSERT INTO note (title, description) VALUES (:title, :description)")
                 .param("title", title)
@@ -93,9 +84,9 @@ public class JdbcNoteRepository implements NoteRepository {
     }
 
     @Override
-    public List<Note> findAll() {
-        return jdbc.sql("SELECT id, title, description FROM note ORDER BY id DESC")
-                .query(Note.class)
+    public List<NoteSummary> findAllSummaries() {
+        return jdbc.sql("SELECT id, title FROM note ORDER BY id DESC")
+                .query(NoteSummary.class)
                 .list();
     }
 

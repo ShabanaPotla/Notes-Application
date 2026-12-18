@@ -1,12 +1,12 @@
 package org.example.notes.persistence;
 
 import org.example.notes.model.Note;
+import org.example.notes.model.NoteSummary;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,11 +16,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,49 +27,27 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** REQ-007, REQ-001..005 (storage), BR-002/003 (backstop), BR-008. Runs on an in-memory H2 created from schema.sql. */
+/**
+ * Persistence tests on an in-memory H2 created from the real schema.sql. Covers REQ-002 (store), REQ-005 (keyed insert,
+ * replay, concurrency), REQ-006 and REQ-007 (list, newest first, summaries), REQ-014 (update), REQ-020 (delete,
+ * cascade), REQ-027 (database backstop), D-5 (created_at is UTC). Every test commits (no test transaction), so each
+ * test removes what it stored.
+ */
 @JdbcTest
 @Import(JdbcNoteRepository.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class JdbcNoteRepositoryTest {
 
-    /** A clock the test can move; production uses the system UTC clock from ClockConfig. */
-    static class MutableClock extends Clock {
-        private Instant now = Instant.parse("2026-12-15T10:00:00Z");
+    // The column is CHAR(64) and real fingerprints are 64 hex characters, so tests use 64-character values.
+    private static final String FP_1 = "a".repeat(64);
+    private static final String FP_2 = "b".repeat(64);
 
-        void advance(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    }
-
-    @TestConfiguration
-    static class ClockTestConfig {
-        @Bean
-        MutableClock clock() {
-            return new MutableClock();
-        }
-    }
-
-    @Autowired
-    private MutableClock clock;
+    private final AtomicInteger keyCounter = new AtomicInteger();
 
     @Autowired
     private NoteRepository repository;
@@ -82,52 +58,72 @@ class JdbcNoteRepositoryTest {
     @Autowired
     private DataSource dataSource;
 
-    // Keyed tests run without the test transaction (they commit), so every test removes what it stored.
     @AfterEach
     void removeStoredRows() {
         jdbc.sql("DELETE FROM create_request").update();
         jdbc.sql("DELETE FROM note").update();
     }
 
-    @Test
-    void insertReturnsNoteWithGeneratedId() {
-        Note note = repository.insert("Shopping", "Milk and eggs");
+    private Note store(String title, String description) {
+        String key = "key-" + keyCounter.incrementAndGet();
+        return repository.insertIdempotent(key, FP_1, title, description).note();
+    }
 
-        assertThat(note.id()).isPositive();
-        assertThat(note.title()).isEqualTo("Shopping");
-        assertThat(note.description()).isEqualTo("Milk and eggs");
+    private long count(String table) {
+        return jdbc.sql("SELECT COUNT(*) FROM " + table).query(Long.class).single();
     }
 
     @Test
-    void findAllOnEmptyTableReturnsEmptyList() {
-        assertThat(repository.findAll()).isEmpty();
+    @DisplayName("REQ-002: insert returns the note with a generated id and reads back the stored values")
+    void insertReturnsNoteWithGeneratedIdAndReadsBack() {
+        IdempotentInsert result = repository.insertIdempotent("key-1", FP_1, "Shopping", "Milk and eggs");
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.fingerprint()).isEqualTo(FP_1);
+        assertThat(result.note().id()).isPositive();
+        assertThat(repository.findById(result.note().id()))
+                .contains(new Note(result.note().id(), "Shopping", "Milk and eggs"));
+        assertThat(count("create_request")).isEqualTo(1);
     }
 
     @Test
-    void findAllReturnsNewestFirst() {
-        Note first = repository.insert("first", "a");
-        Note second = repository.insert("second", "b");
-        Note third = repository.insert("third", "c");
-
-        assertThat(repository.findAll()).containsExactly(third, second, first);
+    @DisplayName("REQ-006 REQ-009: an empty table gives an empty summary list")
+    void findAllSummariesOnEmptyTableReturnsEmptyList() {
+        assertThat(repository.findAllSummaries()).isEmpty();
     }
 
     @Test
+    @DisplayName("REQ-006 REQ-007: summaries hold id and title only, newest (highest id) first")
+    void findAllSummariesReturnsNewestFirstWithTitleOnly() {
+        Note first = store("first", "a");
+        Note second = store("second", "b");
+        Note third = store("third", "c");
+
+        assertThat(repository.findAllSummaries()).containsExactly(
+                new NoteSummary(third.id(), "third"),
+                new NoteSummary(second.id(), "second"),
+                new NoteSummary(first.id(), "first"));
+    }
+
+    @Test
+    @DisplayName("REQ-008: findById returns the stored note")
     void findByIdReturnsStoredNote() {
-        Note stored = repository.insert("t", "d");
+        Note stored = store("t", "d");
 
         assertThat(repository.findById(stored.id())).contains(stored);
     }
 
     @Test
+    @DisplayName("REQ-017: findById of a missing note is empty")
     void findByIdOfMissingNoteIsEmpty() {
         assertThat(repository.findById(987654L)).isEqualTo(Optional.empty());
     }
 
     @Test
-    void updateReplacesBothFieldsOnly() {
-        Note target = repository.insert("old", "old text");
-        Note other = repository.insert("other", "other text");
+    @DisplayName("REQ-014: update replaces both fields of that note only")
+    void updateReplacesBothFieldsOfThatNoteOnly() {
+        Note target = store("old", "old text");
+        Note other = store("other", "other text");
 
         boolean updated = repository.update(target.id(), "new", "new text");
 
@@ -137,28 +133,64 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
+    @DisplayName("REQ-017: update of a missing note returns false and changes nothing")
     void updateOfMissingNoteReturnsFalse() {
-        assertThat(repository.update(987654L, "t", "d")).isFalse();
+        Note existing = store("t", "d");
+
+        assertThat(repository.update(987654L, "x", "y")).isFalse();
+
+        assertThat(repository.findById(existing.id())).contains(existing);
     }
 
     @Test
+    @DisplayName("REQ-020: delete removes only that note")
     void deleteRemovesOnlyThatNote() {
-        Note gone = repository.insert("gone", "x");
-        Note kept = repository.insert("kept", "y");
+        Note gone = store("gone", "x");
+        Note kept = store("kept", "y");
 
         assertThat(repository.delete(gone.id())).isTrue();
 
-        assertThat(repository.findAll()).containsExactly(kept);
+        assertThat(repository.findAllSummaries()).containsExactly(new NoteSummary(kept.id(), "kept"));
     }
 
     @Test
+    @DisplayName("REQ-023: delete of a missing note returns false and changes nothing")
     void deleteOfMissingNoteReturnsFalse() {
+        Note existing = store("t", "d");
+
         assertThat(repository.delete(987654L)).isFalse();
+
+        assertThat(repository.findById(existing.id())).contains(existing);
     }
 
     @Test
+    @DisplayName("REQ-020 REQ-005: deleting the note removes its key row (cascade)")
+    void deletingTheNoteRemovesItsKeyRow() {
+        Note note = repository.insertIdempotent("key-cascade", FP_1, "t", "d").note();
+        assertThat(count("create_request")).isEqualTo(1);
+
+        repository.delete(note.id());
+
+        assertThat(count("create_request")).isZero();
+        assertThat(count("note")).isZero();
+    }
+
+    @Test
+    @DisplayName("REQ-005 REQ-020: after the note is deleted the key can be used for a new note")
+    void deletingTheNoteReleasesItsKeyForANewNote() {
+        IdempotentInsert first = repository.insertIdempotent("key-1", FP_1, "t", "d");
+        repository.delete(first.note().id());
+
+        IdempotentInsert again = repository.insertIdempotent("key-1", FP_1, "t", "d");
+
+        assertThat(again.created()).isTrue();
+        assertThat(again.note().id()).isNotEqualTo(first.note().id());
+    }
+
+    @Test
+    @DisplayName("Q-011 REQ-002: values are stored untrimmed")
     void valuesAreStoredUntrimmed() {
-        Note stored = repository.insert("  padded title  ", "\tpadded description\n");
+        Note stored = store("  padded title  ", "\tpadded description\n");
 
         Note read = repository.findById(stored.id()).orElseThrow();
         assertThat(read.title()).isEqualTo("  padded title  ");
@@ -166,58 +198,77 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
+    @DisplayName("REQ-031 REQ-033: quotes and SQL fragments are stored literally (parameterised SQL)")
     void quotesAndSqlFragmentsAreStoredLiterally() {
         String title = "x'); DROP TABLE note; --";
         String description = "\"quoted\" 'single' ; DELETE FROM note";
 
-        Note stored = repository.insert(title, description);
+        Note stored = store(title, description);
 
         assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
-        assertThat(repository.findAll()).hasSize(1);
+        assertThat(repository.findAllSummaries()).hasSize(1);
     }
 
     @Test
+    @DisplayName("Q-004: a title of 100 and a description of 1000 characters are stored")
     void titleOf100AndDescriptionOf1000CharactersAreStored() {
         String title = "t".repeat(100);
         String description = "d".repeat(1000);
 
-        Note stored = repository.insert(title, description);
+        Note stored = store(title, description);
 
         assertThat(repository.findById(stored.id())).contains(new Note(stored.id(), title, description));
     }
 
     @Test
+    @DisplayName("REQ-024 REQ-025 REQ-027: the database rejects empty and space-only values (backstop), nothing stored")
     void databaseRejectsEmptyAndSpaceOnlyValuesAsBackstop() {
-        assertThatThrownBy(() -> repository.insert("", "d")).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> repository.insert("   ", "d")).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> repository.insert("t", "")).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> repository.insert("t", "   ")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insertIdempotent("k1", FP_1, "", "d"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insertIdempotent("k2", FP_1, "   ", "d"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insertIdempotent("k3", FP_1, "t", ""))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> repository.insertIdempotent("k4", FP_1, "t", "   "))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(count("note")).isZero();
+        assertThat(count("create_request")).isZero();
     }
 
     @Test
+    @DisplayName("REQ-027: the database rejects oversize values (backstop)")
     void databaseRejectsOversizeValuesAsBackstop() {
-        assertThatThrownBy(() -> repository.insert("t".repeat(101), "d"))
+        assertThatThrownBy(() -> repository.insertIdempotent("k1", FP_1, "t".repeat(101), "d"))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> repository.insert("t", "d".repeat(1001)))
+        assertThatThrownBy(() -> repository.insertIdempotent("k2", FP_1, "t", "d".repeat(1001)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    // DDL commits, so this test runs outside the rolled-back test transaction and cleans up after itself.
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("REQ-027 REQ-014: the database rejects a blank update (backstop) and the note stays unchanged")
+    void databaseRejectsBlankUpdateAsBackstop() {
+        Note stored = store("t", "d");
+
+        assertThatThrownBy(() -> repository.update(stored.id(), "   ", "d"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(repository.findById(stored.id())).contains(stored);
+    }
+
+    @Test
+    @DisplayName("RB-Q5: schema.sql can run again on an existing database without error or data change")
     void schemaScriptCanRunAgainWithoutError() {
-        Note stored = repository.insert("t", "d");
-        try {
-            ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new ClassPathResource("schema.sql"));
-            populator.execute(dataSource);
+        Note stored = store("t", "d");
 
-            assertThat(repository.findAll()).containsExactly(stored);
-        } finally {
-            repository.delete(stored.id());
-        }
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
+
+        assertThat(repository.findById(stored.id())).contains(stored);
+        assertThat(count("note")).isEqualTo(1);
     }
 
     @Test
+    @DisplayName("REQ-002: the note table has exactly the id, title and description columns")
     void noteTableHasExactlyIdTitleAndDescriptionColumns() {
         List<String> columns = jdbc.sql("SELECT UPPER(column_name) FROM information_schema.columns "
                         + "WHERE UPPER(table_name) = 'NOTE' ORDER BY ordinal_position")
@@ -227,32 +278,23 @@ class JdbcNoteRepositoryTest {
         assertThat(columns).containsExactly("ID", "TITLE", "DESCRIPTION");
     }
 
-    // ---- REQ-005 (AD-02): insertIdempotent -------------------------------------------------------------------
+    @Test
+    @DisplayName("REQ-005: the create_request table has the designed columns")
+    void createRequestTableHasTheDesignedColumns() {
+        List<String> columns = jdbc.sql("SELECT UPPER(column_name) FROM information_schema.columns "
+                        + "WHERE UPPER(table_name) = 'CREATE_REQUEST' ORDER BY ordinal_position")
+                .query(String.class)
+                .list();
 
-    // The column is CHAR(64) and real fingerprints are 64 hex characters, so tests use 64-character values.
-    private static final String FP_1 = "a".repeat(64);
-
-    private long count(String table) {
-        return jdbc.sql("SELECT COUNT(*) FROM " + table).query(Long.class).single();
+        assertThat(columns).containsExactly("REQUEST_KEY", "NOTE_ID", "REQUEST_FINGERPRINT", "CREATED_AT");
     }
 
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void insertIdempotentStoresNoteAndKeyTogether() {
-        IdempotentInsert result = repository.insertIdempotent("key-1", FP_1, "t", "d");
-
-        assertThat(result.created()).isTrue();
-        assertThat(result.fingerprint()).isEqualTo(FP_1);
-        assertThat(repository.findById(result.note().id())).contains(result.note());
-        assertThat(count("create_request")).isEqualTo(1);
-    }
-
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("REQ-005: the same key returns the original note and stored fingerprint without a second note")
     void sameKeyReturnsTheOriginalNoteAndStoredFingerprintWithoutASecondNote() {
         IdempotentInsert first = repository.insertIdempotent("key-1", FP_1, "t", "d");
 
-        IdempotentInsert replay = repository.insertIdempotent("key-1", "b".repeat(64), "changed", "changed");
+        IdempotentInsert replay = repository.insertIdempotent("key-1", FP_2, "changed", "changed");
 
         assertThat(replay.created()).isFalse();
         assertThat(replay.note()).isEqualTo(first.note());
@@ -262,7 +304,7 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("REQ-005: a failed key insert leaves no orphan note")
     void failedKeyInsertLeavesNoOrphanNote() {
         String tooLongKey = "k".repeat(65);
 
@@ -274,10 +316,10 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("REQ-005 Q-003: different keys with the same content create two notes")
     void differentKeysWithSameContentCreateTwoNotes() {
-        IdempotentInsert a = repository.insertIdempotent("key-a", "fp", "t", "d");
-        IdempotentInsert b = repository.insertIdempotent("key-b", "fp", "t", "d");
+        IdempotentInsert a = repository.insertIdempotent("key-a", FP_1, "t", "d");
+        IdempotentInsert b = repository.insertIdempotent("key-b", FP_1, "t", "d");
 
         assertThat(a.created()).isTrue();
         assertThat(b.created()).isTrue();
@@ -286,24 +328,29 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("REQ-005: concurrent inserts with the same key give one note, one key row, one created=true")
     void concurrentInsertsWithTheSameKeyCreateExactlyOneNoteAndOneKey() throws Exception {
         int threads = 4;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
+            CountDownLatch ready = new CountDownLatch(threads);
             CountDownLatch start = new CountDownLatch(1);
             List<Future<IdempotentInsert>> futures = new ArrayList<>();
             for (int i = 0; i < threads; i++) {
                 futures.add(pool.submit(() -> {
-                    start.await();
-                    return repository.insertIdempotent("race-key", "fp", "t", "d");
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("start latch timed out");
+                    }
+                    return repository.insertIdempotent("race-key", FP_1, "t", "d");
                 }));
             }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).as("all workers ready").isTrue();
             start.countDown();
 
             List<IdempotentInsert> results = new ArrayList<>();
             for (Future<IdempotentInsert> future : futures) {
-                results.add(future.get(20, TimeUnit.SECONDS));
+                results.add(future.get(10, TimeUnit.SECONDS));
             }
 
             assertThat(results).filteredOn(IdempotentInsert::created).hasSize(1);
@@ -316,42 +363,17 @@ class JdbcNoteRepositoryTest {
     }
 
     @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void keysOlderThan24HoursArePurgedWhenANewKeyIsStored() {
-        repository.insertIdempotent("key-a", "fp", "a", "a");
-        clock.advance(Duration.ofHours(23));
-        repository.insertIdempotent("key-b", "fp", "b", "b");
-        assertThat(count("create_request")).isEqualTo(2);
+    @DisplayName("D-5 REQ-005: created_at is UTC wall-clock time, bracketed by UTC now before and after")
+    void createdAtIsUtcBracketedByNowBeforeAndAfter() {
+        LocalDateTime before = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
 
-        clock.advance(Duration.ofHours(2));
-        repository.insertIdempotent("key-c", "fp", "c", "c");
+        repository.insertIdempotent("key-utc", FP_1, "t", "d");
 
-        List<String> keys = jdbc.sql("SELECT request_key FROM create_request ORDER BY request_key")
-                .query(String.class).list();
-        assertThat(keys).containsExactly("key-b", "key-c");
-        assertThat(count("note")).isEqualTo(3);
-    }
-
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void deletingTheNoteReleasesItsKeyForANewNote() {
-        IdempotentInsert first = repository.insertIdempotent("key-1", "fp", "t", "d");
-        repository.delete(first.note().id());
-        assertThat(count("create_request")).isZero();
-
-        IdempotentInsert again = repository.insertIdempotent("key-1", "fp", "t", "d");
-
-        assertThat(again.created()).isTrue();
-        assertThat(again.note().id()).isNotEqualTo(first.note().id());
-    }
-
-    @Test
-    void createRequestTableHasTheDesignedColumns() {
-        List<String> columns = jdbc.sql("SELECT UPPER(column_name) FROM information_schema.columns "
-                        + "WHERE UPPER(table_name) = 'CREATE_REQUEST' ORDER BY ordinal_position")
-                .query(String.class)
-                .list();
-
-        assertThat(columns).containsExactly("REQUEST_KEY", "NOTE_ID", "REQUEST_FINGERPRINT", "CREATED_AT");
+        LocalDateTime after = LocalDateTime.now(ZoneOffset.UTC).plus(1, ChronoUnit.MICROS);
+        LocalDateTime stored = jdbc.sql("SELECT created_at FROM create_request WHERE request_key = :key")
+                .param("key", "key-utc")
+                .query((rs, rowNum) -> rs.getObject("created_at", LocalDateTime.class))
+                .single();
+        assertThat(stored).isBetween(before, after);
     }
 }

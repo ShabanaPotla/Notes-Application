@@ -1,5 +1,6 @@
 package org.example.notes;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -11,8 +12,8 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Cheap guards that support the qualitative review of REQ-011 (modularity). They scan import lines of the main
- * sources. They are guards for a "reviewed" status, not proof of good design.
+ * REQ-032 support: the layer rules of architecture section 2. They scan the import lines of the main sources. They
+ * are guards for the qualitative review (Q-012), not proof of good design.
  */
 class PackageStructureTest {
 
@@ -42,35 +43,48 @@ class PackageStructureTest {
     }
 
     @Test
+    @DisplayName("REQ-032: web does not use persistence")
     void webDoesNotTouchPersistence() throws IOException {
         assertNoImport("web", "persistence");
     }
 
     @Test
+    @DisplayName("REQ-032: web has no direct database access (java.sql.SQLException only for sanitised error logging)")
     void webHasNoDirectDatabaseAccess() throws IOException {
         for (Path file : sourcesIn("web")) {
             assertThat(importsOf(file)).as(file.toString())
-                    .noneMatch(l -> l.contains("JdbcClient") || l.contains("javax.sql") || l.contains("java.sql")
+                    .noneMatch(l -> l.contains("JdbcClient") || l.contains("javax.sql")
+                            || (l.contains("java.sql") && !l.equals("import java.sql.SQLException;"))
                             || l.contains("JdbcTemplate") || l.contains("springframework.jdbc"));
         }
     }
 
     @Test
+    @DisplayName("REQ-032: persistence does not use service or web")
     void persistenceDoesNotKnowWebOrService() throws IOException {
         assertNoImport("persistence", "web", "service");
     }
 
     @Test
+    @DisplayName("REQ-032: service does not use web")
     void serviceDoesNotKnowWeb() throws IOException {
         assertNoImport("service", "web");
     }
 
     @Test
+    @DisplayName("REQ-032: model uses no other application package")
     void modelDependsOnNoOtherLayer() throws IOException {
         assertNoImport("model", "web", "service", "persistence", "validation");
     }
 
     @Test
+    @DisplayName("REQ-032: validation uses no other application package")
+    void validationDependsOnNoOtherLayer() throws IOException {
+        assertNoImport("validation", "web", "service", "persistence", "model");
+    }
+
+    @Test
+    @DisplayName("REQ-032 D-12: main code does not use gson")
     void mainCodeDoesNotUseGson() throws IOException {
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {

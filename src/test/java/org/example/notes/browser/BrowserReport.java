@@ -7,7 +7,10 @@ import java.net.URISyntaxException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Prints one line per browser run or skipped, for the verification report (REQ-013 reporting rule). */
+/**
+ * Prints one line per browser entry, "ran" or "skipped" with the reason, for the verification report (REQ-034, D-13).
+ * A skip is never reported as a pass, and the Chromium build is labelled as additional evidence only.
+ */
 final class BrowserReport {
 
     private static final Set<String> PRINTED = ConcurrentHashMap.newKeySet();
@@ -15,13 +18,22 @@ final class BrowserReport {
     private BrowserReport() {
     }
 
+    static String ranLine(BrowserSpec spec, String version) {
+        return "BROWSER-REPORT ran name=" + spec.name() + " required=" + spec.required()
+                + " evidence=" + spec.evidence() + " version=" + version + " playwright=" + playwrightVersion();
+    }
+
+    static String skippedLine(BrowserSpec spec, String reason) {
+        return "BROWSER-REPORT skipped name=" + spec.name() + " required=" + spec.required()
+                + " evidence=" + spec.evidence() + " reason=" + reason;
+    }
+
     static void ran(BrowserSpec spec, String version) {
-        print("BROWSER-REPORT run name=" + spec.name() + " required=" + spec.required() + " version=" + version
-                + " playwright=" + playwrightVersion());
+        print(ranLine(spec, version));
     }
 
     static void skipped(BrowserSpec spec, String reason) {
-        print("BROWSER-REPORT skipped name=" + spec.name() + " required=" + spec.required() + " reason=" + reason);
+        print(skippedLine(spec, reason));
     }
 
     private static void print(String line) {

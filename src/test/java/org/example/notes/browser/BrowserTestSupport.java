@@ -2,6 +2,7 @@ package org.example.notes.browser;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.assertions.PlaywrightAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -23,8 +24,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Base for the Playwright tests: the real application on a random port, one Playwright and one Browser per browser
- * and class, and state reset through the HTTP API. Tests build a fresh {@link BrowserSession} each.
+ * Base for the Playwright tests (REQ-034, REQ-031): the real application on a random port with the in-memory test
+ * database (never ./data, D-19), one Playwright and one Browser per browser and class, and state reset through the HTTP
+ * API. Tests build a fresh {@link BrowserSession} each.
  */
 @Tag("browser")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -43,6 +45,8 @@ abstract class BrowserTestSupport {
     static void startPlaywright() {
         // A failure here (for example the browser download) fails every browser test loudly.
         playwright = Playwright.create();
+        // Web-first assertions retry until this explicit timeout; there are no fixed waits (architecture 11.1).
+        PlaywrightAssertions.setDefaultAssertionTimeout(10_000);
     }
 
     @AfterAll
@@ -81,8 +85,13 @@ abstract class BrowserTestSupport {
     // ---- HTTP API helpers (state setup and verification, not the thing under test) ---------------------------
 
     protected final HttpResponse<String> api(String method, String path, String body) {
+        return api(method, path, Map.of(), body);
+    }
+
+    protected final HttpResponse<String> api(String method, String path, Map<String, String> headers, String body) {
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+            headers.forEach(builder::header);
             if (body == null) {
                 builder.method(method, HttpRequest.BodyPublishers.noBody());
             } else {
@@ -113,7 +122,9 @@ abstract class BrowserTestSupport {
 
     protected final long createNote(String title, String description) {
         String body = json.writeValueAsString(Map.of("title", title, "description", description));
-        HttpResponse<String> response = api("POST", "/api/notes", body);
+        // The key is mandatory on create (D-4); every API-side setup create gets its own fresh key.
+        HttpResponse<String> response = api("POST", "/api/notes",
+                Map.of("Idempotency-Key", UUID.randomUUID().toString()), body);
         if (response.statusCode() != 201) {
             throw new IllegalStateException("Could not create note via API: " + response.statusCode());
         }

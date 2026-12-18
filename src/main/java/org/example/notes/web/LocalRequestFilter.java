@@ -23,8 +23,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * First filter in the chain. Sets the browser protection headers on every response and rejects requests whose
- * Host or Origin is not the local application (DNS rebinding and cross-site writes, R-10).
+ * Local request guard: security hardening, no REQ (D-7). Traced to CON-001 (local-only use) and the project security
+ * rules, not to REQ-033 (A-005).
+ *
+ * <p>First filter in the chain. Sets {@code Content-Security-Policy}, {@code X-Content-Type-Options: nosniff} on every
+ * response and {@code Cache-Control: no-store} on {@code /api/} responses. Rejects with a 400 {@link ApiError} the
+ * requests whose Host is not an allowed local host on the real local port, or, for unsafe methods, whose Origin is not
+ * the local origin (DNS rebinding and cross-site writes, R-10).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
