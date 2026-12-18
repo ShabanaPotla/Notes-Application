@@ -14,7 +14,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -222,13 +221,14 @@ class NoteControllerTest {
     }
 
     @Test
-    void zeroAndNegativeIdsAreLookedUpAndReturn404() throws Exception {
-        when(service.get(anyLong())).thenAnswer(inv -> {
-            throw new NoteNotFoundException(inv.getArgument(0));
-        });
+    void zeroNegativeAndNonDecimalIdsReturn400WithoutReachingTheService() throws Exception {
+        for (String id : List.of("0", "-5", "0x10", "+5")) {
+            mvc.perform(get("/api/notes/" + id))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Id must be a positive whole number"));
+        }
 
-        mvc.perform(get("/api/notes/0")).andExpect(status().isNotFound());
-        mvc.perform(get("/api/notes/-5")).andExpect(status().isNotFound());
+        verifyNoInteractions(service);
     }
 
     @Test

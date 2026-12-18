@@ -94,6 +94,26 @@ class NotesApiIntegrationTest {
         }
     }
 
+    /** Full ApiError contract (REQ-004.x): status, error, message, fieldErrors, JSON content type, no leaks. */
+    private JsonNode assertApiErrorShape(HttpResponse<String> response, int status, String message, String label)
+            throws IOException {
+        assertThat(response.statusCode()).as(label).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type").orElse("")).as(label)
+                .startsWith("application/json");
+        JsonNode error = tree(response);
+        assertThat(error.get("status").asInt()).as(label).isEqualTo(status);
+        assertThat(error.get("error").asString()).as(label).isNotBlank();
+        assertThat(error.get("message").asString()).as(label).isNotBlank();
+        assertThat(error.has("fieldErrors")).as(label).isTrue();
+        assertThat(error.get("fieldErrors").isArray()).as(label).isTrue();
+        if (message != null) {
+            assertThat(error.get("message").asString()).as(label).isEqualTo(message);
+        }
+        assertThat(response.body()).as(label).doesNotContain("Exception").doesNotContain("\tat ")
+                .doesNotContain("org.springframework").doesNotContain("java.lang");
+        return error;
+    }
+
     // ---- scenarios -----------------------------------------------------------------------------------------
 
     @Test
@@ -316,11 +336,15 @@ class NotesApiIntegrationTest {
     }
 
     @Test
-    void nonNumericAndHugeIdsReturn400AndZeroOrNegativeReturn404() throws Exception {
+    void nonNumericAndHugeIdsReturn400() throws Exception {
         assertApiError(call("GET", "/api/notes/abc", null), 400, null);
         assertApiError(call("GET", "/api/notes/99999999999999999999", null), 400, null);
-        assertApiError(call("GET", "/api/notes/0", null), 404, null);
-        assertApiError(call("GET", "/api/notes/-3", null), 404, null);
+    }
+
+    @Test
+    void zeroAndNegativeIdsReturn400() throws Exception {
+        assertApiError(call("GET", "/api/notes/0", null), 400, null);
+        assertApiError(call("GET", "/api/notes/-3", null), 400, null);
     }
 
     @Test
@@ -379,5 +403,97 @@ class NotesApiIntegrationTest {
     @Test
     void apiResponsesAreNotCached() throws Exception {
         assertThat(call("GET", "/api/notes", null).headers().firstValue("Cache-Control")).contains("no-store");
+    }
+
+    // ---- KAN-12 / REQ-004: consistent error responses ------------------------------------------------------
+
+    private static final String INVALID_ID = "Id must be a positive whole number";
+
+    private static final List<String> BAD_IDS = List.of("abc", "99999999999999999999", "0", "00", "-0", "+0", "-3",
+            "0x0", "-0x3", "0x10", "+5");
+
+    private static final List<String> BAD_BODIES = List.of(
+            "{\"title\":\"t\",\"descri",
+            "this is not json",
+            "{\"title\":123,\"description\":\"d\"}",
+            "");
+
+    // TASK-007 (REQ-004.1, REQ-004.2)
+    @Test
+    void invalidIdsOnGetPutAndDeleteReturn400ApiError() throws Exception {
+        for (String id : BAD_IDS) {
+            for (String method : List.of("GET", "PUT", "DELETE")) {
+                String payload = method.equals("PUT") ? body("t", "d") : null;
+                assertApiErrorShape(call(method, "/api/notes/" + id, payload), 400, INVALID_ID, method + " " + id);
+            }
+        }
+    }
+
+    // TASK-007 positive controls
+    @Test
+    void leadingZeroAndNormalIdsAreStillAccepted() throws Exception {
+        long id = create("seven", "text");
+        assertThat(call("GET", "/api/notes/" + id, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/api/notes/00" + id, null).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", "/api/notes/0" + id, body("changed", "text")).statusCode()).isEqualTo(200);
+        assertThat(call("DELETE", "/api/notes/" + id, null).statusCode()).isEqualTo(204);
+    }
+
+    // TASK-008 (REQ-004.3)
+    @Test
+    void missingPositiveIdReturns404ApiErrorOnGetPutAndDelete() throws Exception {
+        for (String method : List.of("GET", "PUT", "DELETE")) {
+            String payload = method.equals("PUT") ? body("t", "d") : null;
+            assertApiErrorShape(call(method, "/api/notes/424242", payload), 404, "Note 424242 not found", method);
+        }
+    }
+
+    // TASK-009 (REQ-004.4)
+    @Test
+    void malformedBodyOnPostReturns400AndStoresNothing() throws Exception {
+        for (String bad : BAD_BODIES) {
+            assertApiErrorShape(call("POST", "/api/notes", bad), 400, null, "POST " + bad);
+        }
+        assertThat(listedTitles()).isEmpty();
+    }
+
+    // TASK-009 (REQ-004.4)
+    @Test
+    void malformedBodyOnPutReturns400AndLeavesNoteUnchanged() throws Exception {
+        long id = create("keep", "me");
+        String before = call("GET", "/api/notes/" + id, null).body();
+
+        for (String bad : BAD_BODIES) {
+            assertApiErrorShape(call("PUT", "/api/notes/" + id, bad), 400, null, "PUT " + bad);
+        }
+
+        assertThat(call("GET", "/api/notes/" + id, null).body()).isEqualTo(before);
+    }
+
+    // TASK-010 (REQ-004.5)
+    @Test
+    void invalidIdWinsOverBadBodyAndBadBodyWinsOverMissingNote() throws Exception {
+        for (String bad : BAD_BODIES) {
+            assertApiErrorShape(call("PUT", "/api/notes/0", bad), 400, INVALID_ID, "PUT 0 " + bad);
+            assertApiErrorShape(call("PUT", "/api/notes/abc", bad), 400, INVALID_ID, "PUT abc " + bad);
+            JsonNode error = assertApiErrorShape(call("PUT", "/api/notes/424242", bad), 400, null,
+                    "PUT 424242 " + bad);
+            assertThat(error.get("message").asString()).isNotEqualTo(INVALID_ID).doesNotContain("not found");
+        }
+    }
+
+    // TASK-011 (NF1, NF2)
+    @Test
+    void noErrorCaseGives500AndServerKeepsServing() throws Exception {
+        for (String id : BAD_IDS) {
+            assertThat(call("GET", "/api/notes/" + id, null).statusCode()).as(id).isEqualTo(400);
+        }
+        for (String bad : BAD_BODIES) {
+            assertThat(call("POST", "/api/notes", bad).statusCode()).as(bad).isEqualTo(400);
+        }
+        assertThat(call("GET", "/api/notes/424242", null).statusCode()).isEqualTo(404);
+
+        assertThat(create("after", "errors")).isPositive();
+        assertThat(listedTitles()).containsExactly("after");
     }
 }

@@ -1,90 +1,53 @@
 ---
-run_id: "20261214-150600"
+run_id: "20261218-145711"
 stage: requirements-analysis
 agent: requirements-analyst
-status: approved (Gate 1, partial scope)
-inputs: [01-source-index.md, 02-analysis.md]
+status: approved (Gate 1)
+inputs: [01-source-index.md]
 iteration: 1
-created: "2026-12-14"
+created: "2026-12-18"
 ---
 
-# Requirements
+# Requirements: KAN-12 Consistent error responses (original REQ-004)
 
-## 1. Project Overview
-Notes Application is a local-only single-user Spring Boot (Java 26, Maven) web app for creating, viewing, editing, deleting and searching plain-text notes, stored in an H2 file database. This run proposes enhancements to close gaps found by code analysis.
+## 1. Overview
+Make error handling for /api/notes/{id} and note create/update bodies consistent and verified. Per KAN-12 AC4, if current behavior already complies, only integration tests are added. Current behavior (unverified by execution) complies except for zero/negative ids, which return 404 instead of 400.
 
-## 2. Scope
-Proposed enhancements REQ-001 to REQ-008 below. Existing behavior is baseline and must not regress.
+## 2. Out of Scope
+Java/Spring/dependency changes, package layout, loopback binding, UI redesign, new endpoints, Jira/Confluence edits, any push/PR without Gate 3.
 
-## 3. Out of Scope (proposed)
-Multi-user accounts/authentication, remote deployment, attachments, rich text, changing the Java release or Spring Boot version, any Confluence/Jira edits.
-
-## 4. Users and Roles
-Single local user (no roles).
-
-## 5. Functional Requirements
+## 3. Functional Requirements
 | ID | Requirement | Priority | Acceptance Criteria |
 |---|---|---|---|
-| REQ-001 (DEFERRED) | Search shows a distinct "no matching notes" message when a query matches nothing while notes exist (separate from the "no notes yet" state). | P1 | With notes present and a non-matching query, a no-results message is visible and the empty-state text is not; clearing the query restores the list. Browser test covers it. |
-| REQ-002 (APPROVED) | Notes record created and last-updated timestamps, returned by the API and shown in the UI. | P2 | New note has createdAt; update changes updatedAt and not createdAt; existing rows migrate without data loss; API tests cover both. Requires approval to relax the Note field restriction (BR-008). |
-| REQ-003 (APPROVED) | List endpoint supports optional server-side query (q) and bounded paging (limit/offset) with backward-compatible defaults. | P2 | GET /api/notes without params behaves as today; with params returns filtered/paged results; invalid params return 400 with ApiError; tests for normal, invalid, empty. |
-| REQ-004 (DEFERRED) | Invalid path ids (non-numeric, zero, negative) and malformed JSON bodies return a consistent 400 ApiError; unknown id returns 404 ApiError. | P1 | Integration tests assert status and ApiError shape for each case. Current behavior is unverified; if already correct, only tests are added. |
-| REQ-005 (DEFERRED) | Editing detects concurrent change (stale update) and warns instead of silently overwriting. | P3 | Update carrying a stale version/updatedAt gets 409; UI shows message. Depends on REQ-002. |
+| REQ-004.1 | A non-numeric id (including values overflowing long) on GET, PUT, DELETE /api/notes/{id} returns 400 with an ApiError body. | P1 | Integration tests for each of the 3 methods assert 400, JSON content type, ApiError fields (status=400, error, message, fieldErrors). |
+| REQ-004.2 | A zero or negative id on GET, PUT, DELETE /api/notes/{id} returns 400 with an ApiError body. | P1 | Integration tests for ids 0 and -3 on each method assert 400 + ApiError. Requires changing current 404 behavior and the existing test (see Q1). |
+| REQ-004.3 | A well-formed positive id that does not exist returns 404 with an ApiError body on GET, PUT, DELETE. | P1 | Tests assert 404 + ApiError for each method (largely existing). |
+| REQ-004.4 | Malformed JSON in POST /api/notes and PUT /api/notes/{id} returns 400 with an ApiError body, and nothing is stored/changed. | P1 | Tests for truncated JSON, non-JSON text, wrong field type, empty body, on both POST and PUT; note unchanged after failed PUT. |
+| REQ-004.5 | Precedence is deterministic and documented: invalid id (400) is evaluated before body/not-found; for PUT with an invalid body and a missing id the existing rule (body 400 before 404) is retained. | P2 | Test(s) assert the chosen precedence (see Q2). |
+| REQ-004.6 | If a case already conforms, only tests are added; production code changes are limited to what a failing case requires. | P1 | Each case recorded in verification as already-passing or fixed. |
 
-## 6. Non-Functional Requirements
-| ID | Requirement | Measurement / Acceptance Criteria |
+## 4. Non-Functional Requirements
+| ID | Requirement | Acceptance Criteria |
 |---|---|---|
-| REQ-006 (DEFERRED) | Accessibility of the UI: labelled controls, live-region feedback for search results and alerts, keyboard operability, visible focus. | Manual checklist plus browser test asserting roles/labels and keyboard flow for create, edit, delete, search. |
-| REQ-007 (DEFERRED) | Dependency hygiene: remove the declared-but-unused gson dependency if confirmed unused. | Build and all tests pass without it. Requires explicit approval (pom.xml change). |
-| REQ-008 (DEFERRED) | Continuous verification: a CI workflow runs mvn verify on push/PR with a documented way to handle Playwright browsers. | Workflow file present; run result recorded. Requires approval to add; no secrets used. |
+| REQ-004.NF1 | Error bodies never leak stack traces, SQL or internals; details are logged only. | Tests assert message is generic; no 500 for any listed case. |
+| REQ-004.NF2 | Tests are deterministic, with no external dependencies, using the existing test framework and DB cleanup. | Repeat runs give identical results. |
+| REQ-004.NF3 | No change to Java release, dependencies, package layout (PackageStructureTest) or loopback-only binding. | pom.xml and structure tests unchanged/passing when run. |
+| REQ-004.NF4 | No regression of existing behavior (validation 400 with field names, REQ-002/003 behavior). | Full existing suite runs green in verification (to be executed, not assumed). |
 
-## 7. Business Rules
-- Title: non-blank, max 100 UTF-16 units; description: non-blank, max 1000; stored untrimmed (existing, retained).
-- Data stays local; app listens on loopback only (existing, retained).
-- BR-008 (Note has only id, title, description) is referenced in code and conflicts with REQ-002/005; needs an explicit decision.
+## 5. Business Rules / Constraints
+Existing validation rules (title max 100, description max 1000, non-blank) unchanged. Existing 415->400 deviation (AD-05) retained.
 
-## 8. Constraints
-- Do not change Java release (26), Spring Boot version, or add/remove dependencies without human approval.
-- Follow existing package layout (PackageStructureTest) and conventions; tests deterministic.
-- No push/PR without Gate 3.
+## 6. Assumptions
+- A-1: ApiError shape stays exactly as is (status, error, message, fieldErrors).
+- A-2: UI needs no change (error alert already renders ApiError message); to be confirmed in architecture.
+- A-3: Current-behavior findings come from reading code/tests only; not executed in this stage.
+- A-4: Single local user; unknown routes (/api/unknown) remain 404 ApiError.
 
-## 9. Dependencies
-Existing stack only. REQ-005 depends on REQ-002. REQ-007 and REQ-008 depend on explicit approval.
+## 7. Open Questions (needed for Gate 1)
+- Q1 (blocking): KAN-12 says zero/negative ids -> 400, but the existing approved test asserts 404 for them. Confirm: change to 400 as KAN-12 states (REQ-004.2) and update that test? Recommended: yes.
+- Q2: For PUT with invalid body AND invalid id (e.g. /api/notes/0 with bad JSON), which wins? Recommended: id error 400 first (either way status is 400).
+- Q3: Should POST/PUT with wrong Content-Type (currently 400, not 415) stay as is? Recommended: yes, out of scope.
+- Q4: Is the UI expected to show anything special for these errors, or are API-level tests sufficient? Recommended: API only.
 
-## 10. Assumptions
-- A-1: Single local user remains the target.
-- A-2: Confluence content could not be read; no intent beyond the code is assumed.
-- A-3: Existing tests pass currently (NOT verified in this stage).
-- A-4: Search already exists client-side (index.html, app.js); REQ-001 only extends it.
-
-## 11. Gate 1 Decision (user, 2026-12-14)
-- APPROVED: REQ-002 (timestamps), REQ-003 (server-side search and paging). BR-008 is relaxed only to add createdAt and updatedAt.
-- DEFERRED (not in this run): REQ-001, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008. Consequences: pom.xml unchanged (gson stays), no CI workflow, no optimistic concurrency, no dedicated accessibility work.
-- New constraint: both approved changes must be clearly visible in the UI.
-- Open: expected note count (assumed small personal app); whether Playwright tests pass locally (verification will run them).
-
-## 12. Approved Scope: Refined Acceptance Criteria
-
-### REQ-002 Timestamps
-- AC-002.1 Every note has createdAt and updatedAt (ISO-8601 UTC instants) in all API responses (create, get, list, update).
-- AC-002.2 createdAt is set once at creation; update changes updatedAt (greater than or equal to the previous value) and never createdAt.
-- AC-002.3 Existing databases (./data/notes-v2) start without data loss; existing notes get createdAt = updatedAt = migration time (true original time is unknown). Documented as a known limitation.
-- AC-002.4 Clients cannot set the timestamps (request body fields ignored or rejected consistently with current unknown-field behavior).
-- UI-002.1 Each note in the list visibly shows "Created: <local date/time>" and "Updated: <local date/time>", rendered in a time element with a machine-readable datetime attribute.
-- UI-002.2 The details panel shows the same two values.
-- UI-002.3 After editing a note, its Updated value visibly refreshes without a page reload.
-
-### REQ-003 Server-side search and paging
-- AC-003.1 GET /api/notes with no parameters returns the same JSON array of all notes as today (newest first), now with timestamps.
-- AC-003.2 Optional parameters: q (case-insensitive substring match on title or description, max 100 chars, wildcards treated literally), limit (1 to 100), offset (0 or more). Results stay ordered newest first.
-- AC-003.3 Response header X-Total-Count gives the total number of notes matching q, regardless of limit/offset.
-- AC-003.4 Invalid parameters (non-numeric, limit out of range, negative offset, q too long) return 400 with the standard ApiError shape. An offset beyond the total returns 200 with an empty array.
-- UI-003.1 A visible search box filters via the server; typing updates results (short debounce) and Escape or a Clear button resets.
-- UI-003.2 A visible result count is always shown, e.g. "Showing 1-10 of 23 notes", "No notes match "abc"", in an aria-live region.
-- UI-003.3 Visible paging controls: Previous, Next, "Page X of Y", and a page-size selector (5, 10, 25; default 10). Previous/Next are disabled at the ends. Controls are hidden or disabled when there is a single page.
-- UI-003.4 Changing the search term returns to page 1. Creating a note shows page 1. Deleting the last note of a page moves to the previous page. Editing keeps the current page.
-- UI-003.5 Stale responses never overwrite newer results (rapid typing).
-- UI-003.6 Server errors during search/paging show the existing alert and keep the last good list.
-
-### Unchanged constraints
-Validation rules, loopback binding, Java 26, dependencies, package layout (web must not import persistence), no innerHTML/inline script/inline style (StaticUiGuardTest).
+## 8. Traceability
+KAN-12 AC1 -> REQ-004.1, .2 | AC2 -> REQ-004.3 | AC3 -> REQ-004.4 | AC4 -> REQ-004.6 | Notes -> NF2, NF3.

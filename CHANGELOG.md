@@ -1,6 +1,24 @@
 # Changelog
 
 All notable changes to the Notes Application are recorded here.
+
+## [Unreleased] - Consistent error responses for note ids and bodies, run 20261218-145711 (KAN-12, REQ-004)
+
+Nothing has been pushed, released or tagged. See docs/runs/20261218-145711/08-verification.md for verification evidence. `pom.xml`, the Java release, dependencies, package layout and the UI are unchanged.
+
+### Changed
+
+- Note ids on `GET`, `PUT` and `DELETE /api/notes/{id}` follow one strict rule: a plain decimal digit string that is a positive number fitting in a `long`. Anything else returns 400 with the standard error body (`status`, `error`, `message`, `fieldErrors`) and the message "Id must be a positive whole number".
+- Stricter id parsing: hexadecimal (`0x10`), signed (`+5`, `-0x3`), whitespace-padded and non-ASCII-digit ids now return 400. Before, Spring's number conversion accepted some of these as ids. Leading zeros such as `007` are still read as decimal 7.
+- Zero and negative ids (`0`, `-3`) now return 400, not 404 (KAN-12, confirmed at Gate 1). A well-formed positive id that does not exist still returns 404.
+- Precedence on `PUT`: invalid id (400), then invalid body (400), then missing note (404).
+- Tests renamed or replaced: `NotesApiIntegrationTest.nonNumericAndHugeIdsReturn400AndZeroOrNegativeReturn404` is split into `nonNumericAndHugeIdsReturn400` and `zeroAndNegativeIdsReturn400`; `NoteControllerTest.zeroAndNegativeIdsAreLookedUpAndReturn404` is replaced by `zeroNegativeAndNonDecimalIdsReturn400WithoutReachingTheService`.
+
+### Added
+
+- `PathIdInterceptor`, `InvalidIdException` and `WebConfig` (package `org.example.notes.web`), plus a handler in `GlobalExceptionHandler` that maps the exception to 400.
+- Integration tests for invalid ids, missing notes, malformed bodies on POST and PUT (nothing stored or changed), precedence, and "no 500, server keeps serving", all checking the full error body and that no internals leak. New unit test `PathIdInterceptorTest`.
+
 ## [Unreleased] - Timestamps, server-side search and paging, run 20261214-150600 (branch feature/notes-timestamps-search-paging)
 
 Nothing has been pushed, released or tagged. See docs/runs/20261214-150600/08-verification.md for verification evidence.

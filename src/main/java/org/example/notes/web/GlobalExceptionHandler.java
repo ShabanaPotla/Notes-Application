@@ -71,6 +71,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), List.of(), new HttpHeaders());
     }
 
+    @ExceptionHandler(InvalidIdException.class)
+    ResponseEntity<Object> handleInvalidId(InvalidIdException ex) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), List.of(), new HttpHeaders());
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception ex) {
         LOG.error("Unexpected error", ex);
